@@ -141,6 +141,10 @@ export default function Page() {
               </div>
               <button className="btn red" onClick={() => setView("new")}>Structurer un appel reçu</button>
             </div>
+            <figure className="mobileArt">
+              <img src="/images/donation.jpg" alt="Collecte de sang auprès d'un donneur, poche en cours de remplissage" />
+              <figcaption><b>Une poche, une personne, un délai.</b><span>Vérifié par un humain, mobilisé en vagues, fermé dès que couvert.</span></figcaption>
+            </figure>
             <div className="kpis">
               <div className="kpi"><span>Appels actifs</span><b>{s.activeAppeals}</b><small>{s.pendingVerification} en attente de vérification</small></div>
               <div className="kpi"><span>Unités encore cherchées</span><b>{s.unitsStillNeeded}</b><small>sur les appels actifs</small></div>

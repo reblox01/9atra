@@ -243,3 +243,143 @@ a.btn{text-decoration:none;display:inline-block}
   .sideFoot .foot{display:none}
 }
 @media(prefers-reduced-motion:reduce){.skel{animation:none}}
+
+/* ===== Mobile art direction + overflow audit (360/390) =====
+   Root cause of clipped screenshot: .shell used grid-template-columns:1fr
+   (= minmax(auto,1fr)), so the nowrap nav's min-content widened the whole
+   column past the viewport; overflow-x:clip hid the scrollbar, not the fault.
+   Every track below is minmax(0,1fr) and every grid/flex child min-width:0. */
+.mobileArt{display:none}
+html{-webkit-text-size-adjust:100%}
+img,svg,video{max-width:100%}
+.shell>* ,.grid2>*,.topbar>*,.label .body,.who>div,.audit li>div{min-width:0}
+.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.funnel{grid-template-columns:repeat(4,minmax(0,1fr))}
+.kpi,.metrics>div,.funnel>div{min-width:0;overflow-wrap:break-word}
+.lede,.meta,.sub,.why,.raw,.waBubble,.feed li span,.audit p{overflow-wrap:break-word}
+.btn{border-radius:12px;min-height:44px}
+.btn.small{min-height:38px}
+.panel,.label,.mapCard,.photoStrip,.feed,.verifyRecord,.shareBox{border-radius:16px}
+.label{box-shadow:0 1px 0 var(--line)}
+.feed{background:var(--ink);color:var(--sheet);border-color:var(--ink)}
+.feed li{color:var(--caption)} .feed li b{color:var(--sheet)} .feedHead time{color:var(--caption)}
+.nav button.on{background:var(--ink);color:var(--sheet)}
+.nav button.on .count{background:var(--red)}
+.sheet{box-shadow:0 18px 50px rgba(28,20,16,.10)}
+body{background-image:radial-gradient(rgba(125,12,32,.07) 1px,transparent 1.4px);background-size:22px 22px}
+@media(max-width:980px){
+  .grid2{grid-template-columns:minmax(0,1fr)}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  body{font-size:15px}
+  .shell{grid-template-columns:minmax(0,1fr);width:100%;max-width:100%}
+  .side{width:100%;max-width:100%;padding:14px 16px 12px;gap:12px;position:static;
+    border-bottom:1px solid var(--line)}
+  .brand{gap:9px}.brand svg{width:30px;height:30px;flex:none}
+  .brand b{font-size:30px}
+  .syntheticBadge{font-size:11.5px;padding:4px 10px;max-width:100%}
+  .nav{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;width:100%;max-width:100%;
+    padding:2px 2px 6px;margin:0 -2px;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
+  .nav::-webkit-scrollbar{display:none}
+  .nav button{flex:none;white-space:nowrap;min-height:44px;padding:9px 15px;border-radius:999px;
+    background:var(--sheet);border:1px solid var(--line);font-size:14px;scroll-snap-align:start;gap:8px}
+  .nav button.on{background:var(--ink);color:var(--sheet);border-color:var(--ink)}
+  .nav .count{flex:none}
+  .role{display:flex;align-items:center;gap:10px;width:100%;min-width:0}
+  .role label{margin:0;flex:none;font-size:12.5px}
+  .role select{flex:1 1 auto;min-width:0;width:auto;min-height:44px;font-size:16px;border-radius:12px}
+  .sideFoot{margin-top:0;width:100%}
+  .sideFoot .btn{width:100%;min-height:42px}
+  .sheet{margin:0;width:100%;max-width:100%;border-left:0;border-right:0;border-bottom:0;
+    border-radius:24px 24px 0 0;padding:24px 16px calc(40px + env(safe-area-inset-bottom));box-shadow:none}
+  .topbar{flex-direction:column;gap:16px;margin-bottom:20px;width:100%}
+  .topbar>div{width:100%}
+  h1{font-size:clamp(28px,8.4vw,34px);line-height:1.08;letter-spacing:-.03em}
+  .lede{font-size:15.5px;line-height:1.55;max-width:100%}
+  .topbar .btn{width:100%;min-height:54px;font-size:16px;border-radius:14px;
+    box-shadow:0 12px 26px rgba(179,18,46,.28)}
+  .mobileArt{display:block;margin:0 0 20px;border-radius:18px;overflow:hidden;position:relative;
+    border:1px solid var(--line);background:var(--ink)}
+  .mobileArt img{display:block;width:100%;height:190px;object-fit:cover;object-position:center 38%;
+    filter:saturate(.95) contrast(1.05)}
+  .mobileArt figcaption{padding:16px 18px 18px;color:var(--sheet);display:flex;flex-direction:column;gap:5px}
+  .mobileArt figcaption b{font-size:21px;letter-spacing:-.02em;line-height:1.2}
+  .mobileArt figcaption span{color:var(--caption);font-size:13.5px;line-height:1.5}
+  .photoStrip{display:none}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border:0;overflow:visible;margin-bottom:14px}
+  .kpi{border:1px solid var(--line);border-radius:16px;padding:15px 16px;background:var(--panel);min-width:0}
+  .kpi b{font-size:34px;line-height:1.05;display:block;margin:2px 0}
+  .kpi span{font-size:12.5px;font-weight:650}
+  .kpi small{font-size:12.5px;line-height:1.45}
+  .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border:0;overflow:visible;margin-bottom:14px}
+  .metrics>div{border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-width:0}
+  .metrics b{font-size:17px;overflow-wrap:anywhere}
+  .feed{padding:16px;margin-bottom:22px;border-radius:16px}
+  .feed li{grid-template-columns:minmax(0,1fr);gap:1px}
+  .feed li b{white-space:normal}
+  .grid2{gap:22px}
+  .panel{padding:18px 16px}
+  .label{grid-template-columns:82px minmax(0,1fr);margin-bottom:12px}
+  .label .type{padding:16px 12px;gap:14px}
+  .label .type b{font-size:34px}
+  .label .type .urgency{font-size:12.5px}
+  .label .body{padding:14px 15px}
+  .label .row1{flex-direction:column;align-items:flex-start;gap:7px}
+  .label .hosp{font-size:16px;line-height:1.3;overflow-wrap:break-word}
+  .pill{white-space:normal;text-align:center;line-height:1.35}
+  .units{gap:6px}.units span{margin-left:2px;line-height:1.45}
+  .bar{grid-template-columns:34px minmax(0,1fr);gap:6px 10px}
+  .bar small{grid-column:2;text-align:left;white-space:normal}
+  .filters{flex-wrap:nowrap;overflow-x:auto;width:100%;padding-bottom:6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .filters::-webkit-scrollbar{display:none}
+  .filters button{flex:none;white-space:nowrap;min-height:42px;padding:9px 16px}
+  .steps{flex-wrap:nowrap;overflow-x:auto;width:100%;padding-bottom:8px;scrollbar-width:none}
+  .steps::-webkit-scrollbar{display:none}
+  .steps li{flex:none;white-space:nowrap}
+  .funnel{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:20px}
+  .funnel>div{padding:11px 4px;min-width:0}
+  .funnel dt{font-size:11.5px;overflow-wrap:break-word}
+  .funnel dd{font-size:22px}
+  table{width:100%;max-width:100%;table-layout:auto;font-size:13.5px}
+  th,td{padding:10px 6px 10px 0;overflow-wrap:break-word;vertical-align:top}
+  td:last-child,th:last-child{padding-right:0}
+  .who{gap:8px;min-width:0}.avatar{width:30px;height:30px}
+  .why{max-width:100%}
+  .replybtns{flex-direction:column;align-items:stretch;gap:6px}
+  .replybtns .btn{width:100%;padding:7px 8px;font-size:12.5px;white-space:normal;line-height:1.3}
+  td .btn.small{white-space:normal;line-height:1.3;padding:7px 9px}
+  form input,form select,form textarea{font-size:16px;min-height:48px;border-radius:12px;max-width:100%}
+  form textarea{min-height:110px}
+  .frow{grid-template-columns:minmax(0,1fr)}
+  .actions{gap:9px}
+  .actions .btn{flex:1 1 100%;min-height:50px;white-space:normal;line-height:1.35}
+  .actions .pill{flex:1 1 100%}
+  .mapCard{margin-top:22px}
+  .mapHead{padding:16px 16px 4px;flex-direction:column;gap:12px}
+  .mapToggles{width:100%}
+  .mapToggles button{flex:1;min-height:42px}
+  .map{height:330px;max-width:100%}
+  .mapLegend{gap:10px 16px;padding:12px 16px}
+  .verifyRecord,.shareBox{padding:16px;margin-top:20px}
+  .verifyRecord dl>div{grid-template-columns:minmax(0,1fr);gap:1px}
+  .waBubble{max-width:100%}
+  .audit li{grid-template-columns:minmax(0,1fr);gap:2px}
+  .publicShell{padding:14px 12px calc(28px + env(safe-area-inset-bottom))}
+  .publicCard{padding:22px 18px;border-radius:20px;max-width:100%}
+  .publicHead{flex-direction:column;gap:12px}
+  .publicType{grid-template-columns:80px minmax(0,1fr);gap:14px}
+  .publicType>b{font-size:30px;padding:20px 4px}
+  .publicType h1{font-size:24px}
+  .pitchLine{font-size:21px}
+  .skelNav{height:44px}
+}
+@media(max-width:400px){
+  .role label{display:none}
+  .kpi{padding:13px 14px}.kpi b{font-size:30px}
+  .label{grid-template-columns:74px minmax(0,1fr)}
+  .label .type b{font-size:30px}
+  .mobileArt img{height:168px}
+  .funnel dt{font-size:11px}
+}
