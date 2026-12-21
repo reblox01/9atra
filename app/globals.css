@@ -608,3 +608,56 @@ textarea{overscroll-behavior:contain}
 .tourTip p{overflow-wrap:break-word}
 .tourBtns{flex-wrap:wrap}
 .tourBtns .btn{white-space:nowrap}
+
+/* ===== Premium mobile burger navigation =====
+   Desktop: sidebar unchanged, panel is display:contents.
+   Mobile: sticky header, animated burger, slide-in drawer, backdrop. */
+.sideHead{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.sidePanel{display:contents}
+.burger{display:none}
+.menuBackdrop{display:none}
+.navLabel{display:inline-flex;align-items:center;gap:10px;min-width:0}
+.navNum{font-style:normal;font-family:var(--mono);font-size:11px;font-weight:700;color:var(--red-deep);
+  background:var(--red-pale);border-radius:6px;padding:2px 6px;flex:none}
+.nav button.on .navNum{background:var(--red);color:var(--on-red)}
+@media(max-width:760px){
+  .side{position:sticky;top:0;z-index:70;background:var(--frame);
+    padding:12px 16px;gap:0;border-bottom:1px solid var(--line)}
+  .brand b{font-size:26px}
+  .brand span{display:block;font-size:11.5px}
+  .burger{display:grid;place-content:center;gap:5px;width:48px;height:48px;flex:none;
+    background:var(--ink);border:0;border-radius:14px;cursor:pointer;
+    box-shadow:0 10px 24px rgba(28,20,16,.25);transition:transform .2s ease,background .2s ease}
+  .burger:active{transform:scale(.94)}
+  .burger span{display:block;width:20px;height:2.5px;border-radius:99px;background:var(--sheet);
+    transition:transform .32s cubic-bezier(.22,1,.36,1),opacity .2s ease}
+  .burger.open{background:var(--red)}
+  .burger.open span:nth-child(1){transform:translateY(7.5px) rotate(45deg)}
+  .burger.open span:nth-child(2){opacity:0;transform:scaleX(.4)}
+  .burger.open span:nth-child(3){transform:translateY(-7.5px) rotate(-45deg)}
+  .menuBackdrop{display:block;position:fixed;inset:0;z-index:71;border:0;cursor:pointer;
+    background:rgba(20,10,8,.5);animation:rise .25s ease both}
+  .sidePanel{display:flex;flex-direction:column;gap:18px;position:fixed;top:0;bottom:0;
+    inset-inline-end:0;z-index:72;width:min(86vw,340px);overflow-y:auto;overscroll-behavior:contain;
+    background:var(--sheet);padding:calc(18px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+    box-shadow:-24px 0 60px rgba(20,10,8,.35);border-inline-start:1px solid var(--line);
+    transform:translateX(105%);transition:transform .42s cubic-bezier(.22,1,.36,1);visibility:hidden}
+  [dir="rtl"] .sidePanel{transform:translateX(-105%);box-shadow:24px 0 60px rgba(20,10,8,.35)}
+  .sidePanel.open{transform:translateX(0);visibility:visible}
+  .sidePanel .syntheticBadge{align-self:flex-start}
+  .sidePanel .langToggle{width:100%}
+  .sidePanel .nav{flex-direction:column;flex-wrap:nowrap;overflow:visible;gap:6px;padding:0;margin:0}
+  .sidePanel .nav button{width:100%;min-height:56px;padding:12px 16px;border-radius:16px;
+    background:var(--panel);border:1px solid transparent;font-size:16px;font-weight:650;
+    justify-content:space-between;transition:transform .18s ease,border-color .18s ease}
+  .sidePanel .nav button:active{transform:scale(.98)}
+  .sidePanel .nav button.on{background:var(--ink);color:var(--sheet);border-color:var(--ink)}
+  .sidePanel .authBlock{gap:12px}
+  .sidePanel .authBlock .btn{width:100%;min-height:52px}
+  .sidePanel .sideFoot{margin-top:auto;width:100%}
+  .sidePanel .sideFoot .btn{width:100%}
+  .sidePanel .foot{display:block;font-size:12.5px}
+}
+@media(prefers-reduced-motion:reduce){
+  .burger span,.sidePanel{transition:none}
+}

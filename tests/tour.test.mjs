@@ -32,3 +32,13 @@ test("tour has no blur dim over spotlight, drop label has no negative margins, a
   const page = readFileSync(new URL("../app/page.js", import.meta.url), "utf8");
   assert.equal((page.match(/data-tour="kpis"/g) || []).length, 2, "kpis tour target in skeleton and loaded view");
 });
+
+test("mobile burger drawer: aria, backdrop, numbered nav, tour opens drawer for auth", () => {
+  const page = readFileSync(new URL("../app/page.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const tour = readFileSync(new URL("../app/components/Tour.jsx", import.meta.url), "utf8");
+  assert.ok(page.includes('aria-expanded={menuOpen}') && page.includes('aria-controls="sidePanel"'));
+  assert.ok(page.includes("menuBackdrop") && page.includes("navNum"));
+  assert.ok(css.includes(".sidePanel.open") && css.includes(".burger.open span:nth-child(1)"));
+  assert.ok(tour.includes("9atra:open-menu") && page.includes("9atra:open-menu"));
+});

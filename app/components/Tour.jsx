@@ -48,6 +48,9 @@ export default function Tour({ open, onClose, setView }) {
     // the smooth scroll settles. Re-measure on resize/scroll so the
     // spotlight and tooltip track instead of clipping mid-scroll.
     timers.push(setTimeout(() => {
+      // Auth lives in the mobile drawer: open it so the spotlight has a
+      // real, visible element instead of a hidden one.
+      if (current.target === "auth") window.dispatchEvent(new Event("9atra:open-menu"));
       const el = document.querySelector(`[data-tour="${current.target}"]`);
       if (el) {
         const tall = el.getBoundingClientRect().height > window.innerHeight * 0.8;
@@ -56,7 +59,7 @@ export default function Tour({ open, onClose, setView }) {
           behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
         });
       }
-      [60, 380, 700].forEach((ms) => timers.push(setTimeout(measure, ms)));
+      [60, 380, 700, 1050].forEach((ms) => timers.push(setTimeout(measure, ms)));
     }, 120));
     const onMove = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(measure); };
     window.addEventListener("resize", onMove);

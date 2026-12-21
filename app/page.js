@@ -71,6 +71,7 @@ export default function Page() {
   const [demoAccounts, setDemoAccounts] = useState([]);
   const [authOpen, setAuthOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const role = user?.role || "public";
   const [selectedId, setSelectedId] = useState("a1");
   const [error, setError] = useState("");
@@ -95,6 +96,20 @@ export default function Page() {
     if (!localStorage.getItem("9atra-tour-seen")) setTourOpen(true);
   }, []);
   const closeTour = () => { setTourOpen(false); try { localStorage.setItem("9atra-tour-seen", "1"); } catch {} };
+  const navTo = (v) => { setView(v); setMenuOpen(false); };
+  useEffect(() => {
+    const open = () => setMenuOpen(true);
+    window.addEventListener("9atra:open-menu", open);
+    return () => window.removeEventListener("9atra:open-menu", open);
+  }, []);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e) => { if (e.key === "Escape") setMenuOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
+  }, [menuOpen]);
   const logout = async () => {
     await fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "logout" }) }).catch(() => {});
     setUser(null); setView("dispatch");
@@ -125,16 +140,26 @@ export default function Page() {
   if (!data) return (
     <main className="shell" aria-busy="true" aria-label="Chargement de 9atra">
       <aside className="side">
-        <div className="brand">
-          <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path fill="#b3122e" d="M12 1.8C12 1.8 4.6 10.4 4.6 15.2a7.4 7.4 0 0 0 14.8 0C19.4 10.4 12 1.8 12 1.8Z" /></svg>
-          <div><b>9atra</b><span>{t.brandSub}</span></div>
+        <div className="sideHead">
+          <div className="brand">
+            <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path fill="#b3122e" d="M12 1.8C12 1.8 4.6 10.4 4.6 15.2a7.4 7.4 0 0 0 14.8 0C19.4 10.4 12 1.8 12 1.8Z" /></svg>
+            <div><b>9atra</b><span>{t.brandSub}</span></div>
+          </div>
+          <button type="button" className={`burger${menuOpen ? " open" : ""}`} aria-expanded={menuOpen}
+            aria-controls="sidePanel" aria-label={menuOpen ? "Fermer le menu" : "Ouvrir le menu"}
+            onClick={() => setMenuOpen((o) => !o)}>
+            <span /><span /><span />
+          </button>
         </div>
+        {menuOpen && <button type="button" className="menuBackdrop" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} />}
+        <div className={`sidePanel${menuOpen ? " open" : ""}`} id="sidePanel">
         <span className="syntheticBadge">{t.synthetic}</span>
         <div className="langToggle" role="group" aria-label="Langue / اللغة">
           <button className={lang === "fr" ? "on" : ""} onClick={() => setLang("fr")}>FR</button>
           <button className={lang === "ar" ? "on" : ""} onClick={() => setLang("ar")}>العربية</button>
         </div>
         <div className="skel skelNav" /><div className="skel skelNav" /><div className="skel skelNav" />
+        </div>
       </aside>
       <section className="sheet">
         <p className="pitchLine">Un appel vérifié par un humain. Des donneurs ciblés en vagues. Zéro diffusion inutile.</p>
@@ -159,22 +184,31 @@ export default function Page() {
   return (
     <main className="shell" dir={lang === "ar" ? "rtl" : "ltr"} lang={lang}>
       <aside className="side">
-        <div className="brand">
-          <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path fill="#b3122e" d="M12 1.8C12 1.8 4.6 10.4 4.6 15.2a7.4 7.4 0 0 0 14.8 0C19.4 10.4 12 1.8 12 1.8Z" /></svg>
-          <div><b>9atra</b><span>{t.brandSub}</span></div>
+        <div className="sideHead">
+          <div className="brand">
+            <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path fill="#b3122e" d="M12 1.8C12 1.8 4.6 10.4 4.6 15.2a7.4 7.4 0 0 0 14.8 0C19.4 10.4 12 1.8 12 1.8Z" /></svg>
+            <div><b>9atra</b><span>{t.brandSub}</span></div>
+          </div>
+          <button type="button" className={`burger${menuOpen ? " open" : ""}`} aria-expanded={menuOpen}
+            aria-controls="sidePanel" aria-label={menuOpen ? "Fermer le menu" : "Ouvrir le menu"}
+            onClick={() => setMenuOpen((o) => !o)}>
+            <span /><span /><span />
+          </button>
         </div>
+        {menuOpen && <button type="button" className="menuBackdrop" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} />}
+        <div className={`sidePanel${menuOpen ? " open" : ""}`} id="sidePanel">
         <span className="syntheticBadge">{t.synthetic}</span>
         <div className="langToggle" role="group" aria-label="Langue / اللغة">
           <button className={lang === "fr" ? "on" : ""} aria-pressed={lang === "fr"} onClick={() => setLang("fr")}>FR</button>
           <button className={lang === "ar" ? "on" : ""} aria-pressed={lang === "ar"} onClick={() => setLang("ar")}>العربية</button>
         </div>
         <nav className="nav" aria-label="Plateforme">
-          <button aria-current={view === "dispatch" ? "page" : undefined} className={view === "dispatch" ? "on" : ""} onClick={() => setView("dispatch")}>{t.dispatch}</button>
-          <button aria-current={view === "appeals" ? "page" : undefined} className={view === "appeals" ? "on" : ""} onClick={() => setView("appeals")}>{t.appeals} {s.pendingVerification > 0 && <span className="count">{s.pendingVerification} {t.toVerify}</span>}</button>
-          <button aria-current={view === "new" ? "page" : undefined} className={view === "new" ? "on" : ""} onClick={() => setView("new")}>{t.newAppeal}</button>
-          <button aria-current={view === "donors" ? "page" : undefined} className={view === "donors" ? "on" : ""} onClick={() => setView("donors")}>{t.donors}</button>
-          <button aria-current={view === "donor" ? "page" : undefined} className={view === "donor" ? "on" : ""} onClick={() => setView("donor")}>{t.donorSpace}</button>
-          <button aria-current={view === "audit" ? "page" : undefined} className={view === "audit" ? "on" : ""} onClick={() => setView("audit")}>{t.audit}</button>
+          <button aria-current={view === "dispatch" ? "page" : undefined} className={view === "dispatch" ? "on" : ""} onClick={() => navTo("dispatch")}><span className="navLabel"><i className="navNum">01</i>{t.dispatch}</span></button>
+          <button aria-current={view === "appeals" ? "page" : undefined} className={view === "appeals" ? "on" : ""} onClick={() => navTo("appeals")}><span className="navLabel"><i className="navNum">02</i>{t.appeals}</span> {s.pendingVerification > 0 && <span className="count">{s.pendingVerification} {t.toVerify}</span>}</button>
+          <button aria-current={view === "new" ? "page" : undefined} className={view === "new" ? "on" : ""} onClick={() => navTo("new")}><span className="navLabel"><i className="navNum">03</i>{t.newAppeal}</span></button>
+          <button aria-current={view === "donors" ? "page" : undefined} className={view === "donors" ? "on" : ""} onClick={() => navTo("donors")}><span className="navLabel"><i className="navNum">04</i>{t.donors}</span></button>
+          <button aria-current={view === "donor" ? "page" : undefined} className={view === "donor" ? "on" : ""} onClick={() => navTo("donor")}><span className="navLabel"><i className="navNum">05</i>{t.donorSpace}</span></button>
+          <button aria-current={view === "audit" ? "page" : undefined} className={view === "audit" ? "on" : ""} onClick={() => navTo("audit")}><span className="navLabel"><i className="navNum">06</i>{t.audit}</span></button>
         </nav>
         <div className="authBlock" data-tour="auth">
           {user ? (
@@ -186,15 +220,16 @@ export default function Page() {
           ) : (
             <>
               <p className="authHint">Visiteur public. Connectez-vous pour piloter le dispatch ou répondre comme donneur.</p>
-              <button className="btn red" onClick={() => setAuthOpen(true)}>Se connecter / S'inscrire</button>
+              <button className="btn red" onClick={() => { setMenuOpen(false); setAuthOpen(true); }}>Se connecter / S'inscrire</button>
             </>
           )}
-          <button className="btn ghost small tourBtn" onClick={() => setTourOpen(true)}>◉ Visite guidée</button>
+          <button className="btn ghost small tourBtn" onClick={() => { setMenuOpen(false); setTourOpen(true); }}>◉ Visite guidée</button>
         </div>
         <div className="sideFoot">
           <button className="btn red demoLaunch" disabled={busy || role !== "coordinator"} title={role !== "coordinator" ? "Réservé au rôle coordinateur" : undefined} onClick={startDemo}>▶ {t.launchDemo}</button>
           <button className="btn ghost small" disabled={busy || role !== "coordinator"} onClick={() => act({ action: "reset" })}>Réinitialiser les données synthétiques</button>
           <p className="foot">Comptes réels, session httpOnly, rôles enforced côté serveur. Données synthétiques: aucune alerte réelle n'est envoyée. L'éligibilité finale reste décidée par le centre de transfusion.</p>
+        </div>
         </div>
       </aside>
 
