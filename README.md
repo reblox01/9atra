@@ -1,16 +1,32 @@
 # 9atra
 
-Verified urgent blood-donation appeals for Morocco. A human coordinator confirms the need with the hospital first, then 9atra mobilises compatible, nearby, eligible donors in small waves. When the need is covered, the appeal closes and sharing stops.
+Verified blood-donation dispatch platform for Morocco. A forwarded WhatsApp appeal is
+structured, never diffused. A human coordinator verifies hospital, blood type/units
+and deadline. Only then 9atra mobilises compatible, eligible, nearby donors in waves
+of 3. When covered, the coordinator closes the appeal and sharing stops.
 
-FORWARD Human Advantage AI Challenge pitch demo. All names, donors and timings are synthetic. No real patient or donor data.
+Live: https://9atra.vercel.app
 
-## Demo flow
-1. A forwarded WhatsApp appeal is structured: blood type, units, hospital, urgency. Diffusion stays blocked.
-2. Coordinator checklist: hospital contacted, type and units confirmed, deadline real. Only then can the appeal be verified.
-3. Ranked eligible donors (red-cell compatibility, 56+ days since last donation, available) are alerted in waves of 3.
-4. Confirmations fill the units, coordinator closes the appeal, audit log shows every step.
+## Platform (not a maquette)
+
+- Dispatch board: active queue as transfusion labels, computed stats, eligible donors by type
+- Appeal intake: paste a forwarded message, parser extracts type/units/hospital and flags risks
+- Human verification gate: 3 confirmations, enforced server-side, no wave before
+- Matching engine: red-cell compatibility, 56-day eligibility, ranking (exact type,
+  proximity, responsiveness, preserve O- universal donors), waves of 3
+- Donor registry: add donors, pause/reactivate, eligibility computed
+- Replies recorded per donor, covered state stops new waves, closure by coordinator
+- Audit journal: every intake, verification, wave, reply, rejection, closure
+- Mock role auth (coordinator / donor / public) enforced in API routes via header
+
+## Honest limits
+
+Synthetic data only, clearly labelled. Server state is in-memory and resets on cold
+start. No real alerts, no hospital integration, no real auth yet. Production needs:
+donor registry with consent and blood-card verification, coordinator accounts,
+WhatsApp/SMS sending, transfusion-centre partnership, persistent database.
 
 ## Run
-npm install, npm test, npm run dev
 
-Engine: lib/engine.mjs, tests: tests/engine.test.mjs (6 tests).
+npm test   # 10 tests: engine + platform lifecycle
+npm run build && npm run start

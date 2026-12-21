@@ -1,138 +1,401 @@
 "use client";
-import { useMemo, useState } from "react";
-import { SYNTHETIC_DONORS, rankDonors, makeWaves } from "../lib/engine.mjs";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-const APPEAL = { bloodType: "O-", unitsNeeded: 2, hospital: "CHU Ibn Rochd, Casablanca", urgency: "Urgent, sous 4 h" };
-// Deterministic simulated replies for the pitch demo.
-const REPLIES = { d1: "accepted", d2: "no_reply", d3: "declined", d9: "accepted" };
-const REPLY_LABEL = { accepted: ["Confirmé", "green"], declined: ["Indisponible", "red"], no_reply: ["Sans réponse", ""], notified: ["Alerté", "navy"], waiting: ["En attente", ""] };
+const STATUS = {
+  pending_verification: ["À vérifier", "amber"],
+  mobilising: ["Mobilisation", "red"],
+  covered: ["Besoin couvert", "green"],
+  closed: ["Clôturé", ""],
+  rejected: ["Rejeté", ""],
+};
+const REPLY = {
+  accepted: ["Confirmé", "green"], declined: ["Indisponible", "red"],
+  no_reply: ["Sans réponse", ""], notified: ["Alerté", "amber"], waiting: ["En réserve", ""],
+};
+const BLOOD = ["O-", "O+", "A-", "A+", "B-", "B+", "AB-", "AB+"];
+const ago = (t) => {
+  const m = Math.max(1, Math.round((Date.now() - t) / 60000));
+  if (m < 60) return `il y a ${m} min`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `il y a ${h} h` : `il y a ${Math.round(h / 24)} j`;
+};
+const initials = (n) => n.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
 export default function Page() {
-  const [checks, setChecks] = useState([false, false, false]);
-  const [verified, setVerified] = useState(false);
-  const [wave, setWave] = useState(0); // waves already sent
-  const [closed, setClosed] = useState(false);
-  const [log, setLog] = useState([["T+0 min", "Appel reçu depuis un groupe WhatsApp, structuré par 9atra."]]);
+  const [data, setData] = useState(null);
+  const [view, setView] = useState("dispatch");
+  const [role, setRole] = useState("coordinator");
+  const [selectedId, setSelectedId] = useState("a1");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState("active");
 
-  const ranked = useMemo(() => rankDonors(SYNTHETIC_DONORS, APPEAL), []);
-  const waves = useMemo(() => makeWaves(ranked, 3), [ranked]);
-  const notified = waves.slice(0, wave).flat();
-  const confirmed = notified.filter((d) => REPLIES[d.id] === "accepted");
-  const covered = confirmed.length >= APPEAL.unitsNeeded;
+  const load = useCallback(async () => {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    setData(await r.json());
+  }, []);
+  useEffect(() => { load(); }, [load]);
 
-  const addLog = (t, msg) => setLog((l) => [...l, [t, msg]]);
-  const verify = () => { setVerified(true); addLog("T+6 min", "Coordinateur: besoin confirmé auprès de l'hôpital. Appel vérifié."); };
-  const sendWave = () => {
-    const n = wave + 1; setWave(n);
-    addLog(`T+${6 + n * 4} min`, `Vague ${n}: ${waves[n - 1].length} donneurs compatibles alertés, pas un de plus.`);
-    waves[n - 1].forEach((d) => {
-      if (REPLIES[d.id] === "accepted") addLog(`T+${8 + n * 4} min`, `${d.name} (${d.area}) confirme, unité sécurisée.`);
-    });
+  const act = async (payload) => {
+    setBusy(true); setError("");
+    try {
+      const r = await fetch("/api/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-9atra-role": role },
+        body: JSON.stringify(payload),
+      });
+      const j = await r.json();
+      if (!r.ok) { setError(j.error || "Action refusée"); return null; }
+      setData(j);
+      return j;
+    } finally { setBusy(false); }
   };
-  const close = () => { setClosed(true); addLog("T+22 min", "Besoin couvert. Coordinateur clôture l'appel, les partages s'arrêtent."); };
-  const reset = () => { setChecks([false, false, false]); setVerified(false); setWave(0); setClosed(false); setLog([["T+0 min", "Appel reçu depuis un groupe WhatsApp, structuré par 9atra."]]); };
 
-  const step = closed ? 3 : wave > 0 ? 2 : verified ? 1 : 0;
-  const steps = ["1. Appel structuré", "2. Vérification humaine", "3. Vagues ciblées", "4. Clôture"];
+  const selected = useMemo(
+    () => data?.appeals.find((a) => a.id === selectedId) || data?.appeals[0],
+    [data, selectedId]
+  );
+
+  if (!data) return <main className="shell"><div className="side"><div className="brand"><b>9atra</b></div></div><section className="sheet"><p>Chargement du dispatch…</p></section></main>;
+  const s = data.stats;
+  const active = data.appeals.filter((a) => ["pending_verification", "mobilising", "covered"].includes(a.status));
+
+  const openAppeal = (id) => { setSelectedId(id); setView("appeal"); };
 
   return (
-    <main className="wrap">
-      <header>
-        <div className="logo">
-          <svg width="42" height="42" viewBox="0 0 24 24" aria-hidden="true"><path fill="#B3122E" d="M12 2C12 2 5 10.2 5 15a7 7 0 0 0 14 0C19 10.2 12 2 12 2Z"/></svg>
-          <span>9atra<small>Chaque goutte compte</small></span>
+    <main className="shell">
+      <aside className="side">
+        <div className="brand">
+          <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path fill="#b3122e" d="M12 1.8C12 1.8 4.6 10.4 4.6 15.2a7.4 7.4 0 0 0 14.8 0C19.4 10.4 12 1.8 12 1.8Z" /></svg>
+          <div><b>9atra</b><span>Dispatch don de sang, Casablanca</span></div>
         </div>
-        <span className="badge">Démo FORWARD, données 100% synthétiques</span>
-      </header>
+        <nav className="nav" aria-label="Plateforme">
+          <button className={view === "dispatch" ? "on" : ""} onClick={() => setView("dispatch")}>Dispatch</button>
+          <button className={view === "appeals" ? "on" : ""} onClick={() => setView("appeals")}>Appels {s.pendingVerification > 0 && <span className="count">{s.pendingVerification} à vérifier</span>}</button>
+          <button className={view === "new" ? "on" : ""} onClick={() => setView("new")}>Nouvel appel</button>
+          <button className={view === "donors" ? "on" : ""} onClick={() => setView("donors")}>Donneurs</button>
+          <button className={view === "audit" ? "on" : ""} onClick={() => setView("audit")}>Journal d'audit</button>
+        </nav>
+        <div className="role">
+          <label htmlFor="role">Connecté en tant que (démo)</label>
+          <select id="role" value={role} onChange={(e) => setRole(e.target.value)}>
+            <option value="coordinator">Nadia, coordinatrice</option>
+            <option value="donor">Donneur</option>
+            <option value="public">Public</option>
+          </select>
+        </div>
+        <p className="foot">Données 100% synthétiques. Aucune alerte réelle n'est envoyée. L'éligibilité finale reste décidée par le centre de transfusion.</p>
+      </aside>
 
-      <section className="hero">
-        <h1>Un appel au don de sang <em>vérifié</em>, pas un message qui circule.</h1>
-        <p>Le coordinateur humain confirme le besoin auprès de l'hôpital. Ensuite seulement, 9atra mobilise en vagues les donneurs compatibles, proches et éligibles. Quand c'est couvert, l'appel se ferme.</p>
-      </section>
-
-      <nav className="steps">{steps.map((s, i) => <span key={s} className={`step ${i === step ? "on" : i < step ? "done" : ""}`}>{s}</span>)}</nav>
-
-      <div className="grid">
-        <section className="card">
-          <div className="kicker">Appel entrant</div>
-          <h2>Le chaos WhatsApp, structuré</h2>
-          <p className="sub">Message transféré trois fois, aucune source. 9atra en extrait une demande claire, sans la diffuser.</p>
-          <div className="wa">« Urgent svp !! On cherche du sang O- pour un patient au CHU Ibn Rochd Casablanca, il faut 2 poches aujourd'hui, partagez au maximum 🙏 »</div>
-          <div className="fields">
-            <div className="field"><b>Groupe sanguin</b><span className="blood">O-</span></div>
-            <div className="field"><b>Unités demandées</b><span>2 poches</span></div>
-            <div className="field"><b>Hôpital</b><span style={{fontSize:15}}>{APPEAL.hospital}</span></div>
-            <div className="field"><b>Urgence</b><span style={{fontSize:15}}>{APPEAL.urgency}</span></div>
-          </div>
-          <div className="row"><span className={`pill ${verified ? "green" : "red"}`}>{verified ? "Appel vérifié par un humain" : "Non vérifié, diffusion bloquée"}</span></div>
-        </section>
-
-        <section className="card">
-          <div className="kicker">Coordinateur humain</div>
-          <h2>L'humain vérifie, l'IA accélère</h2>
-          <p className="sub">Aucune alerte ne part avant ces trois confirmations. C'est le Human Advantage de 9atra.</p>
-          {["Hôpital contacté, patient et service confirmés", "Groupe O- et 2 unités confirmés par le service", "Délai réel confirmé, ce n'est pas un ancien appel"].map((label, i) => (
-            <label className="check" key={label}>
-              <input type="checkbox" checked={checks[i]} disabled={verified} onChange={(e) => setChecks(checks.map((c, j) => j === i ? e.target.checked : c))} />
-              <span>{label}</span>
-            </label>
-          ))}
-          <div className="row">
-            <button disabled={!checks.every(Boolean) || verified} onClick={verify}>{verified ? "Besoin vérifié" : "Vérifier l'appel"}</button>
-            <button className="ghost" onClick={reset}>Recommencer la démo</button>
-          </div>
-        </section>
-      </div>
-
-      {verified && (
-        <div className="grid" style={{marginTop:20}}>
-          <section className="card">
-            <div className="kicker">Mobilisation en vagues</div>
-            <h2>{ranked.length} donneurs compatibles et éligibles</h2>
-            <p className="sub">Classés par proximité et réactivité. Les donneurs récents ou indisponibles sont exclus automatiquement. On alerte 3 personnes, pas 240.</p>
-            <div className="progress"><i style={{width: `${Math.min(100, confirmed.length / APPEAL.unitsNeeded * 100)}%`}} /></div>
-            <p><b>{confirmed.length} / {APPEAL.unitsNeeded} unités confirmées</b>{covered ? ", besoin couvert." : ""}</p>
-            {ranked.map((d, i) => {
-              const sent = i < notified.length;
-              const state = sent ? (REPLIES[d.id] || "notified") : "waiting";
-              const [label, cls] = REPLY_LABEL[state];
-              return (
-                <div className="donor" key={d.id}>
-                  <div><b>{d.name}</b> <span className="pill red">{d.bloodType}</span>
-                    <small>{d.area}, à {d.distanceKm} km, dernier don il y a {d.daysSinceLastDonation} jours, vague {Math.floor(i / 3) + 1}</small></div>
-                  <span className={`pill ${cls}`}>{label}</span>
+      <section className="sheet">
+        {error && <div className="error" role="alert">{error}</div>}
+        {view === "dispatch" && (
+          <>
+            <div className="topbar">
+              <div>
+                <h1>{s.pendingVerification > 0 ? `${s.pendingVerification} appel attend un humain.` : "Aucun appel en attente."}</h1>
+                <p className="lede">Rien ne circule avant vérification. Ensuite, des vagues de 3 donneurs compatibles, pas un groupe de 240 personnes.</p>
+              </div>
+              <button className="btn red" onClick={() => setView("new")}>Structurer un appel reçu</button>
+            </div>
+            <div className="kpis">
+              <div className="kpi"><span>Appels actifs</span><b>{s.activeAppeals}</b><small>{s.pendingVerification} en attente de vérification</small></div>
+              <div className="kpi"><span>Unités encore cherchées</span><b className="red">{s.unitsStillNeeded}</b><small>sur les appels actifs</small></div>
+              <div className="kpi"><span>Donneurs éligibles</span><b>{s.eligibleDonors}</b><small>sur {s.totalDonors} inscrits au registre</small></div>
+              <div className="kpi"><span>Alertes envoyées</span><b>{s.alertsSent}</b><small>ciblées, jamais en masse</small></div>
+            </div>
+            <div className="grid2">
+              <div>
+                <h2>File de dispatch</h2>
+                <p className="sub">Cliquez une étiquette pour vérifier, mobiliser ou clôturer.</p>
+                {active.length === 0 && <div className="empty">Aucun appel actif. Structurez le prochain message reçu.</div>}
+                {active.map((a) => <AppealLabel key={a.id} a={a} onOpen={openAppeal} />)}
+              </div>
+              <div className="panel">
+                <h2>Donneurs éligibles par groupe</h2>
+                <p className="sub">Registre synthétique, demande active à droite.</p>
+                <div className="bars">
+                  {s.byType.map((t) => (
+                    <div className="bar" key={t.type}>
+                      <b>{t.type}</b>
+                      <div className="track"><div className="fill" style={{ width: `${Math.min(100, t.donors * 22)}%` }} /></div>
+                      <small>{t.donors} dispo{t.demand ? `, ${t.demand} cherchée${t.demand > 1 ? "s" : ""}` : ""}</small>
+                    </div>
+                  ))}
                 </div>
+                <div className="actions">
+                  <button className="btn ghost small" disabled={busy} onClick={() => act({ action: "reset" })}>Réinitialiser la démo</button>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+
+        {view === "appeals" && (
+          <>
+            <div className="topbar"><div><h1>Appels</h1><p className="lede">Chaque appel suit le même chemin: structuré, vérifié par un humain, mobilisé en vagues, clôturé.</p></div></div>
+            <div className="filters">
+              {[["active", "Actifs"], ["pending_verification", "À vérifier"], ["closed", "Clôturés"], ["rejected", "Rejetés"], ["all", "Tous"]].map(([k, label]) => (
+                <button key={k} className={filter === k ? "on" : ""} onClick={() => setFilter(k)}>{label}</button>
+              ))}
+            </div>
+            {data.appeals
+              .filter((a) => filter === "all" ? true : filter === "active" ? ["pending_verification", "mobilising", "covered"].includes(a.status) : a.status === filter)
+              .map((a) => <AppealLabel key={a.id} a={a} onOpen={openAppeal} />)}
+          </>
+        )}
+
+        {view === "appeal" && selected && (
+          <AppealDetail a={selected} role={role} busy={busy} act={act} back={() => setView("dispatch")} />
+        )}
+
+        {view === "new" && <NewAppeal act={act} busy={busy} done={(j) => { if (j) { setSelectedId(j.appeals[0].id); setView("appeal"); } }} />}
+
+        {view === "donors" && <Donors data={data} act={act} busy={busy} />}
+        {view === "audit" && (
+          <>
+            <div className="topbar"><div><h1>Journal d'audit</h1><p className="lede">Chaque décision humaine, chaque vague, chaque réponse. Rien sans trace.</p></div></div>
+            <ul className="audit">
+              {data.audit.map((e) => (
+                <li key={e.id}>
+                  <time>{ago(e.at)}</time>
+                  <div><p>{e.detail}</p><small>{e.actor}{e.appealCode ? `, appel ${e.appealCode}` : ""}</small></div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function AppealLabel({ a, onOpen }) {
+  const [label, cls] = STATUS[a.status];
+  return (
+    <button className="label" onClick={() => onOpen(a.id)} aria-label={`Ouvrir l'appel ${a.code}, ${a.bloodType}, ${a.hospital}`}>
+      <div className="type"><b>{a.bloodType}</b><span>{a.urgency === "critique" ? "Critique" : a.urgency === "urgent" ? "Urgent" : "Standard"}, sous {a.deadlineHours} h</span></div>
+      <div className="body">
+        <div className="row1"><span className="hosp">{a.hospital}, {a.city}</span><span className={`pill ${cls}`}>{label}</span></div>
+        <div className="meta">{a.service} · reçu {ago(a.createdAt)} via {a.source} · <span className="code">{a.code}</span></div>
+        <div className="units">
+          {Array.from({ length: a.unitsNeeded }).map((_, i) => <span key={i} className={`drop ${i < a.confirmed ? "full" : ""}`} />)}
+          <span>{a.confirmed}/{a.unitsNeeded} unités confirmées{a.notified ? `, ${a.notified} donneurs alertés en ${a.wavesSent} vague${a.wavesSent > 1 ? "s" : ""}` : ", aucune alerte envoyée"}</span>
+        </div>
+      </div>
+    </button>
+  );
+}
+
+function AppealDetail({ a, role, busy, act, back }) {
+  const [checks, setChecks] = useState({ hospital: false, typeUnits: false, deadline: false });
+  const [reason, setReason] = useState("");
+  useEffect(() => { setChecks({ hospital: false, typeUnits: false, deadline: false }); setReason(""); }, [a.id]);
+  const [label, cls] = STATUS[a.status];
+  const allChecked = checks.hospital && checks.typeUnits && checks.deadline;
+  return (
+    <>
+      <div className="topbar">
+        <div>
+          <h1>{a.bloodType}, {a.hospital}</h1>
+          <p className="lede">{a.service}, {a.city}. {a.unitsNeeded} unité{a.unitsNeeded > 1 ? "s" : ""} sous {a.deadlineHours} h. Reçu {ago(a.createdAt)} via {a.source}. <span className="code">{a.code}</span></p>
+        </div>
+        <span className={`pill ${cls}`}>{label}</span>
+      </div>
+      <div className="grid2">
+        <div>
+          <h2>Message d'origine</h2>
+          <p className="sub">Tel que reçu, avant structuration. Il n'a été diffusé à personne.</p>
+          <div className="raw">« {a.rawText || "Saisie directe, pas de message d'origine."} »</div>
+          {a.parseFlags?.length > 0 && (
+            <div className="flags" style={{ marginTop: 14 }}><b>Signaux de risque détectés</b>
+              <ul style={{ margin: 0, paddingLeft: 18 }}>{a.parseFlags.map((f) => <li key={f}>{f}</li>)}</ul>
+            </div>
+          )}
+          {a.status === "pending_verification" && (
+            <>
+              <h2 style={{ marginTop: 26 }}>Vérification humaine</h2>
+              <p className="sub">Les trois confirmations sont obligatoires. Le serveur refuse toute vague avant.</p>
+              {[
+                ["hospital", "Hôpital contacté", "Patient et service confirmés de vive voix, pas par le message transféré."],
+                ["typeUnits", `Groupe ${a.bloodType} et ${a.unitsNeeded} unité${a.unitsNeeded > 1 ? "s" : ""} confirmés`, "Confirmés par le service demandeur."],
+                ["deadline", "Délai réel confirmé", "Ce n'est pas un ancien appel qui recircule."],
+              ].map(([k, title, hint]) => (
+                <label className="check" key={k}>
+                  <input type="checkbox" checked={checks[k]} onChange={(e) => setChecks({ ...checks, [k]: e.target.checked })} />
+                  <span>{title}<small>{hint}</small></span>
+                </label>
+              ))}
+              <div className="actions">
+                <button className="btn red" disabled={!allChecked || busy} onClick={() => act({ action: "verify", appealId: a.id, checks })}>Vérifier et autoriser la mobilisation</button>
+              </div>
+              <form onSubmit={(e) => { e.preventDefault(); act({ action: "reject", appealId: a.id, reason }); }} style={{ marginTop: 22 }}>
+                <div className="field"><label htmlFor="reason">Rejeter cet appel (périmé, faux, doublon)</label>
+                  <input id="reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Motif, visible dans le journal" /></div>
+                <button className="btn ghost small" disabled={busy}>Rejeter sans diffuser</button>
+              </form>
+            </>
+          )}
+          {a.status === "rejected" && <p className="raw" style={{ marginTop: 18 }}>Rejeté: {a.rejectReason} Aucune alerte n'est partie.</p>}
+          {a.status === "closed" && <p className="raw" style={{ marginTop: 18 }}>Appel clôturé par {a.coordinator}. {a.confirmed}/{a.unitsNeeded} unités confirmées, {a.notified} donneurs alertés au total. Les partages s'arrêtent ici.</p>}
+          <div className="actions"><button className="btn ghost small" onClick={back}>Retour au dispatch</button></div>
+        </div>
+        <div>
+          <h2>Donneurs compatibles et éligibles</h2>
+          <p className="sub">{a.ranked.length} classés par groupe exact, proximité et réactivité. Récents (moins de 56 jours) et indisponibles exclus. Vagues de 3.</p>
+          {a.ranked.length === 0 && <div className="empty">Aucun donneur éligible pour ce groupe dans le registre.</div>}
+          {a.ranked.length > 0 && (
+            <table>
+              <thead><tr><th>Donneur</th><th className="hideS">Vague</th><th>État</th><th className="num">Réponse</th></tr></thead>
+              <tbody>
+                {a.ranked.map((d) => {
+                  const [rl, rc] = REPLY[d.state];
+                  return (
+                    <tr key={d.id}>
+                      <td><div className="who"><span className="avatar">{initials(d.name)}</span><div>{d.name} <span className="pill red">{d.bloodType}</span><div className="meta">{d.area}, {d.distanceKm} km, dernier don il y a {d.daysSinceLastDonation} j</div></div></div></td>
+                      <td className="hideS">{d.wave}</td>
+                      <td><span className={`pill ${rc}`}>{rl}</span></td>
+                      <td className="num">
+                        {d.state === "notified" || d.state === "no_reply" ? (
+                          <span className="replybtns">
+                            <button className="btn small" disabled={busy} onClick={() => act({ action: "reply", appealId: a.id, donorId: d.id, reply: "accepted" })}>Confirme</button>
+                            <button className="btn ghost small" disabled={busy} onClick={() => act({ action: "reply", appealId: a.id, donorId: d.id, reply: "declined" })}>Indisponible</button>
+                          </span>
+                        ) : <span className="meta">score {d.score}</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+          <div className="actions">
+            {a.status === "mobilising" && (
+              <button className="btn red" disabled={busy || a.wavesSent >= a.waveCount} onClick={() => act({ action: "wave", appealId: a.id })}>
+                {a.wavesSent >= a.waveCount ? "Tous les donneurs éligibles alertés" : `Envoyer la vague ${a.wavesSent + 1} (3 donneurs)`}
+              </button>
+            )}
+            {a.status === "covered" && (
+              <button className="btn red" disabled={busy} onClick={() => act({ action: "close", appealId: a.id })}>Clôturer l'appel, arrêter les partages</button>
+            )}
+            {a.status === "pending_verification" && <span className="pill amber">Mobilisation bloquée jusqu'à vérification humaine</span>}
+          </div>
+          {role !== "coordinator" && <p className="sub" style={{ marginTop: 12 }}>Vous êtes en rôle {role}: vérification, vagues et clôture sont réservées au coordinateur, le serveur les refuse.</p>}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function NewAppeal({ act, busy, done }) {
+  const [raw, setRaw] = useState("");
+  const [parsed, setParsed] = useState(null);
+  const [form, setForm] = useState({ bloodType: "O-", unitsNeeded: 2, hospital: "", service: "", urgency: "urgent", deadlineHours: 12, source: "WhatsApp transféré" });
+  const parse = async () => {
+    const r = await fetch("/api/parse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: raw }) });
+    const p = await r.json();
+    setParsed(p);
+    setForm((f) => ({ ...f, bloodType: p.bloodType || f.bloodType, unitsNeeded: p.unitsNeeded || f.unitsNeeded, hospital: p.hospital || f.hospital }));
+  };
+  const submit = async (e) => {
+    e.preventDefault();
+    const j = await act({ action: "createAppeal", input: { ...form, rawText: raw } });
+    done(j);
+  };
+  return (
+    <>
+      <div className="topbar"><div><h1>Nouvel appel</h1><p className="lede">Collez le message reçu. 9atra le structure et signale les risques, un humain vérifie avant toute alerte.</p></div></div>
+      <div className="grid2">
+        <form onSubmit={submit}>
+          <div className="field"><label htmlFor="raw">Message reçu (WhatsApp, SMS, appel noté)</label>
+            <textarea id="raw" value={raw} onChange={(e) => setRaw(e.target.value)} placeholder="Urgent svp, on cherche du sang O- au CHU Ibn Rochd, 2 poches aujourd'hui, partagez…" /></div>
+          <div className="actions" style={{ marginTop: 0, marginBottom: 20 }}>
+            <button type="button" className="btn ghost small" onClick={parse} disabled={!raw.trim()}>Structurer le message</button>
+            {parsed && <span className="meta">Groupe {parsed.bloodType || "?"}, {parsed.unitsNeeded || "?"} unités, {parsed.hospital || "hôpital ?"}</span>}
+          </div>
+          {parsed?.flags?.length > 0 && <div className="flags"><b>À vérifier par le coordinateur</b><ul style={{ margin: 0, paddingLeft: 18 }}>{parsed.flags.map((f) => <li key={f}>{f}</li>)}</ul></div>}
+          <div className="frow">
+            <div className="field"><label htmlFor="bt">Groupe sanguin</label>
+              <select id="bt" value={form.bloodType} onChange={(e) => setForm({ ...form, bloodType: e.target.value })}>{BLOOD.map((t) => <option key={t}>{t}</option>)}</select></div>
+            <div className="field"><label htmlFor="units">Unités demandées</label>
+              <input id="units" type="number" min="1" max="10" value={form.unitsNeeded} onChange={(e) => setForm({ ...form, unitsNeeded: e.target.value })} /></div>
+          </div>
+          <div className="frow">
+            <div className="field"><label htmlFor="hosp">Hôpital</label>
+              <input id="hosp" required value={form.hospital} onChange={(e) => setForm({ ...form, hospital: e.target.value })} placeholder="CHU Ibn Rochd" /></div>
+            <div className="field"><label htmlFor="svc">Service</label>
+              <input id="svc" value={form.service} onChange={(e) => setForm({ ...form, service: e.target.value })} placeholder="Réanimation" /></div>
+          </div>
+          <div className="frow">
+            <div className="field"><label htmlFor="urg">Urgence</label>
+              <select id="urg" value={form.urgency} onChange={(e) => setForm({ ...form, urgency: e.target.value })}>
+                <option value="critique">Critique</option><option value="urgent">Urgent</option><option value="standard">Standard</option>
+              </select></div>
+            <div className="field"><label htmlFor="dl">Délai (heures)</label>
+              <input id="dl" type="number" min="1" max="168" value={form.deadlineHours} onChange={(e) => setForm({ ...form, deadlineHours: e.target.value })} /></div>
+          </div>
+          <button className="btn red" disabled={busy}>Créer l'appel, diffusion bloquée</button>
+        </form>
+        <div className="panel">
+          <h2>Ce qui se passe ensuite</h2>
+          <p className="sub">Le chemin est le même pour chaque appel, sans exception.</p>
+          <ol style={{ paddingLeft: 20, lineHeight: 1.9, margin: 0 }}>
+            <li>L'appel est structuré, jamais diffusé.</li>
+            <li>Un coordinateur appelle l'hôpital et confirme groupe, unités et délai.</li>
+            <li>9atra alerte 3 donneurs compatibles, proches et éligibles.</li>
+            <li>Pas assez de confirmations, vague suivante. Jamais tout le registre.</li>
+            <li>Besoin couvert, le coordinateur clôture. Les partages s'arrêtent.</li>
+          </ol>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Donors({ data, act, busy }) {
+  const [form, setForm] = useState({ name: "", bloodType: "O-", area: "", distanceKm: 4, daysSinceLastDonation: 120 });
+  const submit = async (e) => {
+    e.preventDefault();
+    const j = await act({ action: "addDonor", input: form });
+    if (j) setForm({ name: "", bloodType: "O-", area: "", distanceKm: 4, daysSinceLastDonation: 120 });
+  };
+  return (
+    <>
+      <div className="topbar"><div><h1>Registre des donneurs</h1><p className="lede">{data.stats.eligibleDonors} éligibles sur {data.stats.totalDonors} inscrits. Éligible veut dire disponible et dernier don il y a au moins 56 jours.</p></div></div>
+      <div className="grid2">
+        <table>
+          <thead><tr><th>Donneur</th><th>Groupe</th><th className="hideS">Dernier don</th><th>État</th><th className="num">Action</th></tr></thead>
+          <tbody>
+            {data.donors.map((d) => {
+              const eligible = d.available && d.daysSinceLastDonation >= 56;
+              return (
+                <tr key={d.id}>
+                  <td><div className="who"><span className="avatar">{initials(d.name)}</span><div>{d.name}<div className="meta">{d.area}, {d.distanceKm} km, {d.donations} don{d.donations > 1 ? "s" : ""}</div></div></div></td>
+                  <td><span className="pill red">{d.bloodType}</span></td>
+                  <td className="hideS">il y a {d.daysSinceLastDonation} j</td>
+                  <td><span className={`pill ${eligible ? "green" : ""}`}>{eligible ? "Éligible" : !d.available ? "En pause" : "Trop récent"}</span></td>
+                  <td className="num"><button className="btn ghost small" disabled={busy} onClick={() => act({ action: "toggleDonor", donorId: d.id })}>{d.available ? "Mettre en pause" : "Réactiver"}</button></td>
+                </tr>
               );
             })}
-            <div className="row">
-              {!covered && wave < waves.length && <button onClick={sendWave}>Envoyer la vague {wave + 1}</button>}
-              {covered && !closed && <button onClick={close}>Clôturer l'appel</button>}
-            </div>
-          </section>
-
-          <section className="card">
-            <div className="kicker">Journal de l'appel</div>
-            <h2>Traçable, du début à la fin</h2>
-            <p className="sub">Chaque décision humaine et chaque alerte est datée. Rien ne circule sans trace.</p>
-            <ul className="log">{log.map(([t, m], i) => <li key={i}><time>{t}</time>{m}</li>)}</ul>
-          </section>
-        </div>
-      )}
-
-      {closed && (
-        <section className="closed">
-          <h2>Appel clôturé. Les partages s'arrêtent ici.</h2>
-          <p>2 unités confirmées en 22 minutes simulées, {notified.length} donneurs alertés au lieu d'un groupe de 240 personnes, et aucun message périmé ne continue de circuler. C'est exactement ce que WhatsApp ne sait pas faire.</p>
-        </section>
-      )}
-
-      <section className="stats">
-        <div className="stat"><b>22 min</b><span>pour couvrir le besoin dans cette simulation, contre des heures de partages</span></div>
-        <div className="stat"><b>{notified.length || 3} alertes</b><span>ciblées et compatibles, au lieu de 240 personnes dérangées</span></div>
-        <div className="stat"><b>0 faux appel</b><span>diffusé, la vérification humaine bloque avant la première alerte</span></div>
-      </section>
-
-      <footer>9atra, démo de pitch FORWARD Human Advantage AI Challenge. Tous les noms, donneurs et délais sont synthétiques. Aucune donnée réelle de patient ou de donneur. La compatibilité affichée suit les règles de transfusion de globules rouges, l'éligibilité finale reste décidée par le centre de transfusion.</footer>
-    </main>
+          </tbody>
+        </table>
+        <form className="panel" onSubmit={submit}>
+          <h2>Inscrire un donneur</h2>
+          <p className="sub">Consentement explicite requis. En production, vérification du groupe par carte de donneur.</p>
+          <div className="field"><label htmlFor="dn">Nom</label><input id="dn" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Prénom N." /></div>
+          <div className="frow">
+            <div className="field"><label htmlFor="dbt">Groupe</label>
+              <select id="dbt" value={form.bloodType} onChange={(e) => setForm({ ...form, bloodType: e.target.value })}>{BLOOD.map((t) => <option key={t}>{t}</option>)}</select></div>
+            <div className="field"><label htmlFor="darea">Quartier</label><input id="darea" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} placeholder="Maârif" /></div>
+          </div>
+          <div className="frow">
+            <div className="field"><label htmlFor="ddist">Distance (km)</label><input id="ddist" type="number" min="0" step="0.1" value={form.distanceKm} onChange={(e) => setForm({ ...form, distanceKm: e.target.value })} /></div>
+            <div className="field"><label htmlFor="ddays">Dernier don (jours)</label><input id="ddays" type="number" min="0" value={form.daysSinceLastDonation} onChange={(e) => setForm({ ...form, daysSinceLastDonation: e.target.value })} /></div>
+          </div>
+          <button className="btn" disabled={busy}>Inscrire au registre</button>
+        </form>
+      </div>
+    </>
   );
 }
