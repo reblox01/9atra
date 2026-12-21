@@ -214,7 +214,7 @@ export default function Page() {
               </div>
               <div className="heroDrop" aria-hidden="true">
                 <svg viewBox="0 0 24 24"><path d="M12 1.8C12 1.8 4.6 10.4 4.6 15.2a7.4 7.4 0 0 0 14.8 0C19.4 10.4 12 1.8 12 1.8Z" /></svg>
-                <b>{s.unitsStillNeeded}</b><span>unités cherchées</span>
+                <div className="heroDropLabel"><b>{s.unitsStillNeeded}</b><span>unités cherchées</span></div>
               </div>
             </div>
             <Marquee items={["Vérifié par un humain", "Vagues ciblées, jamais 240 personnes", "O- préservé", "Lien public qui se ferme", "Journal d'audit complet", "FR · Darija · العربية"]} />
@@ -222,7 +222,7 @@ export default function Page() {
               <img src="/images/donation.jpg" alt="Collecte de sang auprès d'un donneur, poche en cours de remplissage" />
               <figcaption><b>Une poche, une personne, un délai.</b><span>Vérifié par un humain, mobilisé en vagues, fermé dès que couvert.</span></figcaption>
             </figure>
-            <div className="kpis">
+            <div className="kpis" data-tour="kpis">
               <SpotlightCard className="kpi"><span>{t.kpiActive}</span><b><NumberTicker value={s.activeAppeals} /></b><small>{s.pendingVerification} en attente de vérification</small></SpotlightCard>
               <SpotlightCard className="kpi"><span>{t.kpiUnits}</span><b><NumberTicker value={s.unitsStillNeeded} /></b><small>sur les appels actifs</small></SpotlightCard>
               <SpotlightCard className="kpi"><span>{t.kpiDonors}</span><b><NumberTicker value={s.eligibleDonors} /></b><small>sur {s.totalDonors} inscrits au registre</small></SpotlightCard>

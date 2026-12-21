@@ -1,8 +1,12 @@
 "use client";
 // Guided demo tour: spotlight + tooltip walkthrough of the real platform.
 // Each step can switch the app view first, then highlights the live element
-// (data-tour="..."). Keyboard: arrows, Esc. Reduced motion respected in CSS.
-import { useCallback, useEffect, useRef, useState } from "react";
+// (data-tour="..."). Geometry lives in lib/tourPlacement.mjs: spotlight is
+// clamped to the viewport and the tooltip can never clip off-screen.
+// No blurred dim layer over the target: the spotlight shadow does the
+// dimming, so the highlighted element stays crisp. Keyboard: arrows, Esc.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { clampSpotlight, placeTourTip } from "../../lib/tourPlacement.mjs";
 
 export const TOUR_STEPS = [
   { view: "dispatch", target: "hero", title: "Bienvenue sur 9atra", body: "Un appel au don de sang vérifié par un humain, des donneurs mobilisés en vagues ciblées, puis l'appel se ferme. Cette visite dure une minute." },
@@ -19,28 +23,51 @@ export const TOUR_STEPS = [
 export default function Tour({ open, onClose, setView }) {
   const [step, setStep] = useState(0);
   const [rect, setRect] = useState(null);
+  const [tipSize, setTipSize] = useState({ width: 360, height: 280 });
   const tipRef = useRef(null);
   const current = TOUR_STEPS[step];
 
-  const locate = useCallback(() => {
+  const measure = useCallback(() => {
     const el = document.querySelector(`[data-tour="${current.target}"]`);
     if (!el) { setRect(null); return; }
-    el.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    setTimeout(() => {
-      const r = el.getBoundingClientRect();
-      setRect({ top: r.top - 8, left: r.left - 8, width: r.width + 16, height: r.height + 16 });
-    }, 350);
+    const r = el.getBoundingClientRect();
+    setRect(clampSpotlight(
+      { top: r.top, left: r.left, width: r.width, height: r.height },
+      { width: window.innerWidth, height: window.innerHeight },
+    ));
   }, [current]);
 
-  useEffect(() => { if (open) { setStep(0); } }, [open ]);
+  useEffect(() => { if (open) setStep(0); }, [open ]);
+
   useEffect(() => {
     if (!open) return;
     setView(current.view);
-    const t = setTimeout(locate, 120);
-    const onResize = () => locate();
-    window.addEventListener("resize", onResize);
-    return () => { clearTimeout(t); window.removeEventListener("resize", onResize); };
-  }, [open, step, current, setView, locate]);
+    let raf = 0;
+    const timers = [];
+    // Let the view render, scroll the target into view, then measure after
+    // the smooth scroll settles. Re-measure on resize/scroll so the
+    // spotlight and tooltip track instead of clipping mid-scroll.
+    timers.push(setTimeout(() => {
+      const el = document.querySelector(`[data-tour="${current.target}"]`);
+      if (el) {
+        const tall = el.getBoundingClientRect().height > window.innerHeight * 0.8;
+        el.scrollIntoView({
+          block: tall ? "start" : "center",
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        });
+      }
+      [60, 380, 700].forEach((ms) => timers.push(setTimeout(measure, ms)));
+    }, 120));
+    const onMove = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(measure); };
+    window.addEventListener("resize", onMove);
+    window.addEventListener("scroll", onMove, { passive: true });
+    return () => {
+      timers.forEach(clearTimeout);
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onMove);
+      window.removeEventListener("scroll", onMove);
+    };
+  }, [open, step, current, setView, measure]);
 
   useEffect(() => {
     if (!open) return;
@@ -50,18 +77,27 @@ export default function Tour({ open, onClose, setView }) {
       if (e.key === "ArrowLeft") setStep((s) => Math.max(0, s - 1));
     };
     window.addEventListener("keydown", onKey);
-    tipRef.current?.focus();
+    tipRef.current?.focus({ preventScroll: true });
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
+  useLayoutEffect(() => {
+    if (!open || !tipRef.current) return;
+    const r = tipRef.current.getBoundingClientRect();
+    if (Math.abs(r.height - tipSize.height) > 2 || Math.abs(r.width - tipSize.width) > 2) {
+      setTipSize({ width: r.width, height: r.height });
+    }
+  });
+
   if (!open) return null;
   const last = step === TOUR_STEPS.length - 1;
-  const tipStyle = rect
-    ? { top: Math.min(window.innerHeight - 240, rect.top + rect.height + 14), left: Math.max(12, Math.min(window.innerWidth - 372, rect.left)) }
-    : { top: "38%", left: "50%", transform: "translateX(-50%)" };
+  const placed = placeTourTip(rect, { width: window.innerWidth, height: window.innerHeight }, tipSize);
+  const tipStyle = { top: placed.top, left: placed.left, width: placed.width };
   return (
     <div className="tourLayer" role="dialog" aria-modal="true" aria-label={`Visite guidée, étape ${step + 1} sur ${TOUR_STEPS.length}: ${current.title}`}>
-      <div className="tourDim" onClick={onClose} />
+      {/* Dim only when there is no spotlight; with one, its shadow dims the
+          rest and the target itself stays unblurred and undimmed. */}
+      {!rect && <div className="tourDim" onClick={onClose} />}
       {rect && <div className="tourSpot" style={rect} aria-hidden="true" />}
       <div className="tourTip" style={tipStyle} ref={tipRef} tabIndex={-1}>
         <div className="tourHead"><span className="tourCount">{step + 1} / {TOUR_STEPS.length}</span>

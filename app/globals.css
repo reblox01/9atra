@@ -506,8 +506,9 @@ body{background-image:none}
 .heroBtns{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
 .heroDrop{position:relative;width:190px;height:230px;display:grid;place-items:center;text-align:center}
 .heroDrop svg{position:absolute;inset:0;width:100%;height:100%;fill:var(--red);filter:drop-shadow(0 22px 34px var(--hosp-shadow));animation:dropFloat 5s ease-in-out infinite}
-.heroDrop b{position:relative;color:var(--on-red);font-size:64px;letter-spacing:-.04em;line-height:1;margin-top:52px;font-variant-numeric:tabular-nums}
-.heroDrop span{position:relative;color:var(--on-red);font-size:13px;font-weight:700;margin-top:-58px}
+.heroDropLabel{position:absolute;left:0;right:0;bottom:15%;display:flex;flex-direction:column;align-items:center;gap:3px;padding:0 18px;text-align:center}
+.heroDrop b{color:var(--on-red);font-size:58px;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums}
+.heroDrop span{color:var(--on-red);font-size:12.5px;font-weight:700;line-height:1.25;max-width:12ch}
 @keyframes dropFloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-9px) scale(1.015)}}
 .marquee{overflow:hidden;border-block:1px solid var(--line);padding:10px 0;margin-bottom:24px;mask-image:linear-gradient(90deg,transparent,var(--mask) 8%,var(--mask) 92%,transparent)}
 .marqueeTrack{display:flex;gap:0;width:max-content;animation:ticker 30s linear infinite}
@@ -540,9 +541,9 @@ body{background-image:none}
 .userChip small{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tourBtn{align-self:flex-start}
 .modalLayer,.tourLayer{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:16px}
-.tourDim{position:absolute;inset:0;background:rgba(20,10,8,.55);backdrop-filter:blur(3px)}
-.authCard{width:min(460px,100%);max-height:92vh;overflow:auto;animation:rise .35s ease both}
-.authCard>div{padding:26px}
+.tourDim{position:absolute;inset:0;background:rgba(20,10,8,.55)}
+.authCard{width:min(460px,100%);max-height:92dvh;overflow:hidden;animation:rise .35s ease both}
+.authCard>div{padding:26px;max-height:calc(92dvh - 3px);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
 .authHead{display:flex;gap:12px;align-items:flex-start;margin-bottom:18px}
 .authHead b{display:block;font-size:20px;letter-spacing:-.02em}
 .authHead span{color:var(--muted);font-size:13px}
@@ -574,8 +575,36 @@ body{background-image:none}
 @media(max-width:760px){
   .hero{grid-template-columns:minmax(0,1fr)}
   .heroDrop{width:140px;height:170px;justify-self:start}
-  .heroDrop b{font-size:46px;margin-top:40px}.heroDrop span{margin-top:-44px}
+  .heroDropLabel{bottom:13%}.heroDrop b{font-size:42px}.heroDrop span{font-size:11.5px}
   .hero h1{font-size:clamp(30px,9vw,40px)}
   .authBlock .btn{width:100%}
-  .tourTip{left:12px!important;right:12px;width:auto}
 }
+
+/* ===== Tour/auth/scrollbar fix: no blur over spotlight, no clipping,
+   drop label inside the drop, thin scrollbars everywhere ===== */
+html{scrollbar-width:thin;scrollbar-color:var(--pin-off) transparent}
+*{scrollbar-width:thin;scrollbar-color:var(--pin-off) transparent}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--pin-off);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:var(--red)}
+.nav,.filters,.steps{scrollbar-width:none}
+.nav::-webkit-scrollbar,.filters::-webkit-scrollbar,.steps::-webkit-scrollbar{display:none}
+.side{overflow-y:auto;overscroll-behavior:contain}
+.inspector{overscroll-behavior:contain;scrollbar-gutter:stable}
+.modalLayer{overscroll-behavior:contain}
+.tourLayer{overscroll-behavior:contain}
+.tourTip{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}
+.tourSpot{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
+textarea{overscroll-behavior:contain}
+.leaflet-popup-content-wrapper{border-radius:14px}
+@media(max-width:760px){
+  .side{overflow-y:visible}
+  .authCard>div{padding:22px 20px}
+  .modalLayer{padding:12px}
+}
+
+.tourTip h3{text-wrap:balance;overflow-wrap:break-word}
+.tourTip p{overflow-wrap:break-word}
+.tourBtns{flex-wrap:wrap}
+.tourBtns .btn{white-space:nowrap}
