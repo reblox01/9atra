@@ -33,6 +33,14 @@ Live: https://9atra.vercel.app
   donor points (never exact addresses), 3/6 km radius rings, animated wave routes
 - Live pulse strip from the audit journal, appeal progress stepper, real donation
   photo (MartinD, CC BY-SA 2.5, Wikimedia Commons), responsive mobile shell
+- Deterministic pitch demo: Lancer démo resets the exact same seeded scenario
+  (O-, 2 units, CHU Ibn Rochd), each step advances one scripted beat to closure
+- Three-pane mission control on desktop (queue, synced Leaflet map, inspector
+  with units bar, wave stepper, exclusions and QR), stacking cleanly on mobile
+- Exclusions explained per donor (incompatible, paused, too recent), next to
+  why-picked; donor mobile screen with two buttons, Je peux donner / Pas cette fois
+- QR code for the public appeal link, generated locally; FR/AR toggle with RTL
+  on dispatch, donor and public screens
 
 ## Honest limits
 
@@ -43,5 +51,5 @@ WhatsApp/SMS sending, transfusion-centre partnership, persistent database.
 
 ## Run
 
-npm test   # 18 tests: engine + platform lifecycle, expiry, duplicates, funnel + geo
+npm test   # 20 tests: engine + platform lifecycle, expiry, duplicates, funnel + geo
 npm run build && npm run start
