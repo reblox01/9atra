@@ -1,3 +1,4 @@
+import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import { Archivo, IBM_Plex_Mono } from "next/font/google";
 const archivo = Archivo({ subsets: ["latin"], weight: ["400", "600", "700", "800"] });

@@ -1,5 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+const MapPanel = dynamic(() => import("./MapPanel"), { ssr: false, loading: () => <div className="mapCard"><div className="map mapLoading">Carte de Casablanca…</div></div> });
 
 const STATUS = {
   pending_verification: ["À vérifier", "amber"],
@@ -29,6 +31,8 @@ export default function Page() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState("active");
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
 
   const load = useCallback(async () => {
     const r = await fetch("/api/state", { cache: "no-store" });
@@ -104,6 +108,13 @@ export default function Page() {
               <div className="kpi"><span>Donneurs éligibles</span><b>{s.eligibleDonors}</b><small>sur {s.totalDonors} inscrits au registre</small></div>
               <div className="kpi"><span>Alertes envoyées</span><b>{s.alertsSent}</b><small>ciblées, jamais en masse</small></div>
             </div>
+            <div className="pulse" aria-label="Activité récente">
+              <span className="pulseDot" aria-hidden="true" />
+              <div className="pulseTrack">
+                {data.audit.slice(0, 5).map((e) => <span key={e.id}><b>{ago(e.at)}</b> {e.detail}</span>)}
+              </div>
+              <time>{new Date(now).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} Casa</time>
+            </div>
             <div className="grid2 dispatchGrid">
               <div>
                 <h2>File de dispatch</h2>
@@ -136,6 +147,14 @@ export default function Page() {
                 </div>
               </div>
             </div>
+            <MapPanel appeals={active} donors={data.donors} selected={active[0]} onOpen={openAppeal} />
+            <figure className="photoStrip">
+              <img src="/images/donation.jpg" alt="Collecte de sang auprès d'un donneur, poche en cours de remplissage" loading="lazy" />
+              <figcaption>
+                <b>Une poche, une personne, un délai.</b>
+                <span>9atra existe pour que cette poche arrive avant que le délai expire, sans alerter 240 personnes pour rien. Photo MartinD, CC BY-SA 2.5, Wikimedia Commons.</span>
+              </figcaption>
+            </figure>
           </>
         )}
 
@@ -185,7 +204,7 @@ function AppealLabel({ a, onOpen }) {
       <div className="type"><b>{a.bloodType}</b><span className="urgency">{a.urgency === "critique" ? "Critique" : a.urgency === "urgent" ? "Urgent" : "Standard"}<span className="deadline">sous&nbsp;{a.deadlineHours}&nbsp;h</span></span></div>
       <div className="body">
         <div className="row1"><span className="hosp">{a.hospital}, {a.city}</span><span className={`pill ${cls}`}>{label}</span></div>
-        <div className="meta">{a.service} · reçu {ago(a.createdAt)} via {a.source} · <span className="code">{a.code}</span></div>
+        <div className="meta">{a.service}, reçu {ago(a.createdAt)} via {a.source}, <span className="code">{a.code}</span></div>
         <div className="units">
           {Array.from({ length: a.unitsNeeded }).map((_, i) => <span key={i} className={`drop ${i < a.confirmed ? "full" : ""}`} />)}
           <span>{a.confirmed}/{a.unitsNeeded} unités confirmées{a.notified ? `, ${a.notified} donneurs alertés en ${a.wavesSent} vague${a.wavesSent > 1 ? "s" : ""}` : ", aucune alerte envoyée"}</span>
@@ -210,6 +229,11 @@ function AppealDetail({ a, role, busy, act, back }) {
         </div>
         <span className={`pill ${cls}`}>{label}</span>
       </div>
+      <ol className="steps" aria-label="Progression de l'appel">
+        {[["Structuré", true], ["Vérifié par un humain", !!a.verifiedAt], ["Vagues envoyées", a.wavesSent > 0], ["Besoin couvert", a.confirmed >= a.unitsNeeded], ["Clôturé", a.status === "closed"]].map(([t, done], i) => (
+          <li key={t} className={done ? "done" : ""}><span>{done ? "✓" : i + 1}</span>{t}</li>
+        ))}
+      </ol>
       <div className="grid2">
         <div>
           <h2>Message d'origine</h2>
