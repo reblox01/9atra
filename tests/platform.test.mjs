@@ -117,3 +117,47 @@ test("add donor validates blood type", () => {
   const d = addDonor(s, { name: "Test D.", bloodType: "O-", area: "Maârif" }, "test");
   assert.equal(d.bloodType, "O-");
 });
+
+test("deterministic demo scenario: same waves, replies, closure every run", async () => {
+  const { startDemo, advanceDemo, DEMO_STEPS } = await import("../lib/platform.mjs");
+  const run = () => {
+    const s = resetStore(); startDemo(s);
+    const beats = [];
+    for (let i = 0; i < DEMO_STEPS.length - 1; i++) {
+      advanceDemo(s);
+      const a = s.appeals.find((x) => x.id === "a1");
+      beats.push({ step: s.demo.step, status: a.status, waves: a.waves.map((w) => [...w]), replies: { ...a.replies } });
+    }
+    return { beats, completed: s.demo.completed, funnel: funnelCounts(s.appeals[0]) };
+  };
+  const first = run(), second = run();
+  assert.deepEqual(first, second, "two demo runs are identical");
+  assert.equal(first.completed, true);
+  assert.equal(first.beats.at(-1).status, "closed");
+  assert.deepEqual(first.beats[1].waves, [["d1", "d11", "d2"]], "wave 1 is the 3 closest eligible O-");
+  assert.deepEqual(first.beats[3].waves[1], ["d3", "d9"], "wave 2 sized to the 1 remaining unit");
+  assert.deepEqual(first.funnel, { alerted: 5, accepted: 2, arrived: 2, donated: 2, declined: 1, noReply: 1, awaiting: 1 });
+  const s = resetStore(); startDemo(s);
+  assert.equal(stateView(s).demo.step, 0);
+  assert.equal(stateView(s).demo.steps.length, DEMO_STEPS.length);
+});
+
+test("exclusions explain every non-alerted donor, wave groups preview next", async () => {
+  const { exclusionReasons } = await import("../lib/platform.mjs");
+  const s = resetStore();
+  const v = stateView(s);
+  const pending = v.appeals.find((a) => a.id === "a1");
+  assert.equal(pending.ranked.length + pending.excluded.length, s.donors.length, "every donor is picked or excluded with a reason");
+  assert.ok(pending.excluded.every((d) => d.reasons.length >= 1));
+  const recent = pending.excluded.find((d) => d.id === "d6");
+  assert.match(recent.reasons.join(" "), /encore 36 j/);
+  const paused = pending.excluded.find((d) => d.id === "d7");
+  assert.match(paused.reasons.join(" "), /En pause/);
+  const incompatible = pending.excluded.find((d) => d.id === "d4");
+  assert.match(incompatible.reasons.join(" "), /incompatible/);
+  assert.deepEqual(exclusionReasons({ bloodType: "O-", available: true, daysSinceLastDonation: 120, consent: true }, { bloodType: "O-" }), []);
+  const live = v.appeals.find((a) => a.status === "mobilising");
+  assert.equal(live.waveGroups[0].sent, true);
+  assert.equal(live.waveGroups.at(-1).sent, false, "next wave previewed, not sent");
+  assert.equal(live.waveGroups.at(-1).donors.length, live.nextWaveSize);
+});

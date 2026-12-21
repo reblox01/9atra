@@ -1,4 +1,4 @@
-import { store, stateView, createAppeal, verifyAppeal, rejectAppeal, sendWave, recordReply, closeAppeal, addDonor, toggleDonor, resetStore } from "../../../lib/platform.mjs";
+import { store, stateView, createAppeal, verifyAppeal, rejectAppeal, sendWave, recordReply, closeAppeal, addDonor, toggleDonor, resetStore, startDemo, advanceDemo } from "../../../lib/platform.mjs";
 export const dynamic = "force-dynamic";
 // Mock role auth: x-9atra-role header, enforced server-side.
 // coordinator: verify/reject/wave/close/donors. donor: reply. public: intake only.
@@ -6,7 +6,7 @@ const RULES = {
   createAppeal: ["coordinator", "public", "donor"],
   verify: ["coordinator"], reject: ["coordinator"], wave: ["coordinator"], close: ["coordinator"],
   reply: ["coordinator", "donor"], addDonor: ["coordinator", "donor"], toggleDonor: ["coordinator", "donor"],
-  reset: ["coordinator"],
+  reset: ["coordinator"], demoStart: ["coordinator"], demoNext: ["coordinator"],
 };
 const ACTORS = { coordinator: "Nadia (coord.)", donor: "Donneur (démo)", public: "Public (démo)" };
 export async function POST(req) {
@@ -27,6 +27,8 @@ export async function POST(req) {
     else if (action === "addDonor") addDonor(s, input || {}, actor);
     else if (action === "toggleDonor") toggleDonor(s, donorId, actor);
     else if (action === "reset") return Response.json(stateView(resetStore()));
+    else if (action === "demoStart") startDemo(s);
+    else if (action === "demoNext") advanceDemo(s, actor);
     return Response.json(stateView(s));
   } catch (e) { return Response.json({ error: e.message }, { status: 422 }); }
 }
