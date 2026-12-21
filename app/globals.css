@@ -495,3 +495,87 @@ body{background-image:none}
   .shareTop{flex-direction:column}.shareTop .qrBox{align-self:center}
   .waveStepper ul li{align-items:flex-start}
 }
+
+/* Awwwards layer: hero, marquee, shimmer, spotlight, border beam, tour, auth.
+   Patterns: MagicUI (marquee/shimmer/number ticker/border beam), 21st.dev
+   (spotlight/bento), shadcn (variant buttons, tabs, inputs). Red stays data. */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:center;margin-bottom:18px;position:relative}
+.heroKicker{display:inline-flex;gap:9px;align-items:center;font-size:12.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--red-deep);background:var(--red-pale);border-radius:999px;padding:6px 14px;margin-bottom:16px}
+.hero h1{font-size:clamp(34px,4.6vw,58px);letter-spacing:-.04em;line-height:1.02;max-width:14ch}
+.hero .lede{font-size:17px;max-width:56ch;margin-top:14px}
+.heroBtns{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.heroDrop{position:relative;width:190px;height:230px;display:grid;place-items:center;text-align:center}
+.heroDrop svg{position:absolute;inset:0;width:100%;height:100%;fill:var(--red);filter:drop-shadow(0 22px 34px var(--hosp-shadow));animation:dropFloat 5s ease-in-out infinite}
+.heroDrop b{position:relative;color:var(--on-red);font-size:64px;letter-spacing:-.04em;line-height:1;margin-top:52px;font-variant-numeric:tabular-nums}
+.heroDrop span{position:relative;color:var(--on-red);font-size:13px;font-weight:700;margin-top:-58px}
+@keyframes dropFloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-9px) scale(1.015)}}
+.marquee{overflow:hidden;border-block:1px solid var(--line);padding:10px 0;margin-bottom:24px;mask-image:linear-gradient(90deg,transparent,var(--mask) 8%,var(--mask) 92%,transparent)}
+.marqueeTrack{display:flex;gap:0;width:max-content;animation:ticker 30s linear infinite}
+.marquee:hover .marqueeTrack{animation-play-state:paused}
+.marqueeTrack span{display:inline-flex;align-items:center;gap:10px;padding:0 26px;font-weight:750;font-size:14px;white-space:nowrap;color:var(--muted)}
+.mqDrop{width:9px;height:12px;background:var(--red);border-radius:50% 50% 50% 50%/62% 62% 38% 38%;transform:rotate(45deg);display:inline-block;flex:none}
+.shimmer{position:relative;overflow:hidden}
+.shimmer::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.45) 50%,transparent 70%);transform:translateX(-120%);animation:shimmer 2.8s ease-in-out infinite}
+@keyframes shimmer{0%,55%{transform:translateX(-120%)}90%,100%{transform:translateX(120%)}}
+.shimmer span{position:relative;z-index:1}
+.spotlight{position:relative}
+.spotlight::before{content:"";position:absolute;inset:0;background:radial-gradient(240px circle at var(--mx,50%) var(--my,50%),var(--red-pale),transparent 65%);opacity:0;transition:opacity .25s;pointer-events:none}
+.spotlight:hover::before{opacity:.85}
+.kpi{transition:transform .25s ease}
+.kpi:hover{transform:translateY(-3px)}
+.borderBeam{position:relative;border-radius:20px;padding:1.5px;background:var(--line);overflow:hidden}
+.borderBeam::before{content:"";position:absolute;inset:-60%;background:conic-gradient(from 0deg,transparent 0 78%,var(--red) 88%,transparent 96%);animation:beamSpin 4.5s linear infinite}
+.borderBeam>*{position:relative;background:var(--sheet);border-radius:19px}
+@keyframes beamSpin{to{transform:rotate(360deg)}}
+.btn.outline{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn.big{padding:14px 22px;font-size:16px;width:100%}
+.uiInput{transition:border-color .2s,box-shadow .2s}
+.uiInput:focus{outline:none;border-color:var(--red);box-shadow:0 0 0 3px var(--red-pale)}
+/* auth */
+.authBlock{display:flex;flex-direction:column;gap:10px}
+.authHint{font-size:13px;color:var(--muted);margin:0;line-height:1.5}
+.userChip{display:flex;gap:10px;align-items:center;background:var(--sheet);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+.userChip div{min-width:0;flex:1}
+.userChip b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.userChip small{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tourBtn{align-self:flex-start}
+.modalLayer,.tourLayer{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:16px}
+.tourDim{position:absolute;inset:0;background:rgba(20,10,8,.55);backdrop-filter:blur(3px)}
+.authCard{width:min(460px,100%);max-height:92vh;overflow:auto;animation:rise .35s ease both}
+.authCard>div{padding:26px}
+.authHead{display:flex;gap:12px;align-items:flex-start;margin-bottom:18px}
+.authHead b{display:block;font-size:20px;letter-spacing:-.02em}
+.authHead span{color:var(--muted);font-size:13px}
+.authHead .tourX{margin-inline-start:auto}
+.demoAccounts{border:1px dashed var(--line);border-radius:12px;padding:12px;margin-bottom:16px;display:flex;flex-direction:column;gap:8px}
+.demoAccounts p{margin:0;font-size:12.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.demoAccount{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:var(--panel);border:1px solid transparent;border-radius:10px;padding:10px 13px;cursor:pointer;transition:border-color .2s,transform .2s}
+.demoAccount:hover{border-color:var(--red);transform:translateY(-1px)}
+.demoAccount b{display:block;font-size:14.5px}.demoAccount small{color:var(--muted)}
+.authTabs{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border-radius:999px;padding:4px;margin-bottom:18px}
+.authTabs button{border:0;background:none;padding:9px;border-radius:999px;cursor:pointer;font-weight:700;font-size:14px;color:var(--muted)}
+.authTabs button.on{background:var(--sheet);color:var(--ink);box-shadow:0 2px 10px rgba(28,20,16,.12)}
+.authSubmit{margin-top:6px}
+/* tour */
+.tourLayer{display:block;padding:0}
+.tourSpot{position:fixed;border:2.5px solid var(--red);border-radius:16px;box-shadow:0 0 0 9999px rgba(20,10,8,.55),0 18px 50px rgba(0,0,0,.35);transition:all .45s cubic-bezier(.22,1,.36,1);pointer-events:none;z-index:81}
+.tourTip{position:fixed;z-index:82;width:min(360px,calc(100vw - 24px));background:var(--sheet);border-radius:18px;padding:20px;box-shadow:0 30px 70px rgba(0,0,0,.4);animation:rise .35s ease both;transition:top .45s cubic-bezier(.22,1,.36,1),left .45s cubic-bezier(.22,1,.36,1)}
+.tourTip:focus{outline:none}
+.tourHead{display:flex;justify-content:space-between;align-items:center}
+.tourCount{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--red-deep);background:var(--red-pale);padding:3px 10px;border-radius:999px}
+.tourX{border:0;background:var(--panel);width:32px;height:32px;border-radius:50%;cursor:pointer;font-size:14px;flex:none}
+.tourTip h3{font-size:21px;letter-spacing:-.025em;margin:12px 0 6px}
+.tourTip p{color:var(--muted);margin:0;line-height:1.6;font-size:14.5px}
+.tourDots{display:flex;gap:5px;margin:16px 0}
+.tourDots span{height:4px;flex:1;border-radius:99px;background:var(--line);transition:background .3s}
+.tourDots span.on{background:var(--red)}
+.tourBtns{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.tourBtns span{display:flex;gap:8px}
+@media(max-width:760px){
+  .hero{grid-template-columns:minmax(0,1fr)}
+  .heroDrop{width:140px;height:170px;justify-self:start}
+  .heroDrop b{font-size:46px;margin-top:40px}.heroDrop span{margin-top:-44px}
+  .hero h1{font-size:clamp(30px,9vw,40px)}
+  .authBlock .btn{width:100%}
+  .tourTip{left:12px!important;right:12px;width:auto}
+}

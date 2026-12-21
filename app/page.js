@@ -3,6 +3,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 const MapPanel = dynamic(() => import("./MapPanel"), { ssr: false, loading: () => <div className="mapCard"><div className="map mapLoading">Carte de Casablanca…</div></div> });
 import QrCode from "./QrCode";
+import Tour from "./components/Tour.jsx";
+import AuthModal from "./components/AuthModal.jsx";
+import { NumberTicker, Marquee, ShimmerButton, SpotlightCard } from "./components/magic.jsx";
+import { Avatar, Badge } from "./components/ui.jsx";
 
 const T = {
   fr: { dispatch:"Dispatch", appeals:"Appels", toVerify:"à vérifier", newAppeal:"Nouvel appel", donors:"Donneurs", donorSpace:"Espace donneur", audit:"Journal d'audit",
@@ -63,7 +67,11 @@ const initials = (n) => n.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpp
 export default function Page() {
   const [data, setData] = useState(null);
   const [view, setView] = useState("dispatch");
-  const [role, setRole] = useState("coordinator");
+  const [user, setUser] = useState(null);
+  const [demoAccounts, setDemoAccounts] = useState([]);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const role = user?.role || "public";
   const [selectedId, setSelectedId] = useState("a1");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -82,13 +90,22 @@ export default function Page() {
     } catch { setLoadError("Impossible de charger le dispatch. Vérifiez la connexion, puis réessayez."); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    fetch("/api/auth").then((r) => r.json()).then((j) => { setUser(j.user); setDemoAccounts(j.demoAccounts || []); }).catch(() => {});
+    if (!localStorage.getItem("9atra-tour-seen")) setTourOpen(true);
+  }, []);
+  const closeTour = () => { setTourOpen(false); try { localStorage.setItem("9atra-tour-seen", "1"); } catch {} };
+  const logout = async () => {
+    await fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "logout" }) }).catch(() => {});
+    setUser(null); setView("dispatch");
+  };
 
-  const act = async (payload, roleOverride) => {
+  const act = async (payload) => {
     setBusy(true); setError("");
     try {
       const r = await fetch("/api/action", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-9atra-role": roleOverride || role },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       const j = await r.json();
@@ -122,7 +139,7 @@ export default function Page() {
       <section className="sheet">
         <p className="pitchLine">Un appel vérifié par un humain. Des donneurs ciblés en vagues. Zéro diffusion inutile.</p>
         <div className="skel skelTitle" />
-        <div className="kpis">{[0,1,2,3].map((i) => <div className="kpi" key={i}><div className="skel skelKpi" /></div>)}</div>
+        <div className="kpis" data-tour="kpis">{[0,1,2,3].map((i) => <div className="kpi" key={i}><div className="skel skelKpi" /></div>)}</div>
         <div className="skel skelLabel" /><div className="skel skelLabel" />
         {loadError
           ? <><div className="error" role="alert">{loadError}</div><button className="btn red" onClick={load}>Réessayer</button></>
@@ -156,21 +173,28 @@ export default function Page() {
           <button aria-current={view === "appeals" ? "page" : undefined} className={view === "appeals" ? "on" : ""} onClick={() => setView("appeals")}>{t.appeals} {s.pendingVerification > 0 && <span className="count">{s.pendingVerification} {t.toVerify}</span>}</button>
           <button aria-current={view === "new" ? "page" : undefined} className={view === "new" ? "on" : ""} onClick={() => setView("new")}>{t.newAppeal}</button>
           <button aria-current={view === "donors" ? "page" : undefined} className={view === "donors" ? "on" : ""} onClick={() => setView("donors")}>{t.donors}</button>
-          <button aria-current={view === "donor" ? "page" : undefined} className={view === "donor" ? "on" : ""} onClick={() => { setRole("donor"); setView("donor"); }}>{t.donorSpace}</button>
+          <button aria-current={view === "donor" ? "page" : undefined} className={view === "donor" ? "on" : ""} onClick={() => setView("donor")}>{t.donorSpace}</button>
           <button aria-current={view === "audit" ? "page" : undefined} className={view === "audit" ? "on" : ""} onClick={() => setView("audit")}>{t.audit}</button>
         </nav>
-        <div className="role">
-          <label htmlFor="role">Connecté en tant que (démo)</label>
-          <select id="role" value={role} onChange={(e) => setRole(e.target.value)}>
-            <option value="coordinator">Nadia, coordinatrice</option>
-            <option value="donor">Donneur</option>
-            <option value="public">Public</option>
-          </select>
+        <div className="authBlock" data-tour="auth">
+          {user ? (
+            <>
+              <div className="userChip"><Avatar name={user.name} /><div><b>{user.name}</b><small>{user.email}</small></div>
+                <Badge tone={user.role === "coordinator" ? "red" : user.role === "donor" ? "green" : ""}>{user.role === "coordinator" ? "Coordinatrice" : user.role === "donor" ? `Donneur ${user.bloodType || ""}` : "Public"}</Badge></div>
+              <button className="btn ghost small" onClick={logout}>Se déconnecter</button>
+            </>
+          ) : (
+            <>
+              <p className="authHint">Visiteur public. Connectez-vous pour piloter le dispatch ou répondre comme donneur.</p>
+              <button className="btn red" onClick={() => setAuthOpen(true)}>Se connecter / S'inscrire</button>
+            </>
+          )}
+          <button className="btn ghost small tourBtn" onClick={() => setTourOpen(true)}>◉ Visite guidée</button>
         </div>
         <div className="sideFoot">
           <button className="btn red demoLaunch" disabled={busy || role !== "coordinator"} title={role !== "coordinator" ? "Réservé au rôle coordinateur" : undefined} onClick={startDemo}>▶ {t.launchDemo}</button>
           <button className="btn ghost small" disabled={busy || role !== "coordinator"} onClick={() => act({ action: "reset" })}>Réinitialiser les données synthétiques</button>
-          <p className="foot">Rôle de simulation, pas une authentification. Aucune alerte réelle n'est envoyée. L'éligibilité finale reste décidée par le centre de transfusion.</p>
+          <p className="foot">Comptes réels, session httpOnly, rôles enforced côté serveur. Données synthétiques: aucune alerte réelle n'est envoyée. L'éligibilité finale reste décidée par le centre de transfusion.</p>
         </div>
       </aside>
 
@@ -178,22 +202,31 @@ export default function Page() {
         {error && <div className="error" role="alert">{error}</div>}
         {view === "dispatch" && (
           <>
-            <div className="topbar">
-              <div>
+            <div className="hero" data-tour="hero">
+              <div className="heroText">
+                <span className="heroKicker"><span className="pulseDot" /> Dispatch en direct, Casablanca</span>
                 <h1>{t.h1(s.pendingVerification)}</h1>
                 <p className="lede">{t.lede}</p>
+                <div className="heroBtns">
+                  <ShimmerButton onClick={() => setView("new")}>{t.cta}</ShimmerButton>
+                  <button className="btn ghost" onClick={() => setTourOpen(true)}>◉ Visite guidée, 1 min</button>
+                </div>
               </div>
-              <button className="btn red" onClick={() => setView("new")}>{t.cta}</button>
+              <div className="heroDrop" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 1.8C12 1.8 4.6 10.4 4.6 15.2a7.4 7.4 0 0 0 14.8 0C19.4 10.4 12 1.8 12 1.8Z" /></svg>
+                <b>{s.unitsStillNeeded}</b><span>unités cherchées</span>
+              </div>
             </div>
+            <Marquee items={["Vérifié par un humain", "Vagues ciblées, jamais 240 personnes", "O- préservé", "Lien public qui se ferme", "Journal d'audit complet", "FR · Darija · العربية"]} />
             <figure className="mobileArt">
               <img src="/images/donation.jpg" alt="Collecte de sang auprès d'un donneur, poche en cours de remplissage" />
               <figcaption><b>Une poche, une personne, un délai.</b><span>Vérifié par un humain, mobilisé en vagues, fermé dès que couvert.</span></figcaption>
             </figure>
             <div className="kpis">
-              <div className="kpi"><span>{t.kpiActive}</span><b>{s.activeAppeals}</b><small>{s.pendingVerification} en attente de vérification</small></div>
-              <div className="kpi"><span>{t.kpiUnits}</span><b>{s.unitsStillNeeded}</b><small>sur les appels actifs</small></div>
-              <div className="kpi"><span>{t.kpiDonors}</span><b>{s.eligibleDonors}</b><small>sur {s.totalDonors} inscrits au registre</small></div>
-              <div className="kpi"><span>{t.kpiAlerts}</span><b>{s.alertsSent}</b><small>ciblées, jamais en masse</small></div>
+              <SpotlightCard className="kpi"><span>{t.kpiActive}</span><b><NumberTicker value={s.activeAppeals} /></b><small>{s.pendingVerification} en attente de vérification</small></SpotlightCard>
+              <SpotlightCard className="kpi"><span>{t.kpiUnits}</span><b><NumberTicker value={s.unitsStillNeeded} /></b><small>sur les appels actifs</small></SpotlightCard>
+              <SpotlightCard className="kpi"><span>{t.kpiDonors}</span><b><NumberTicker value={s.eligibleDonors} /></b><small>sur {s.totalDonors} inscrits au registre</small></SpotlightCard>
+              <SpotlightCard className="kpi"><span>{t.kpiAlerts}</span><b><NumberTicker value={s.alertsSent} /></b><small>ciblées, jamais en masse</small></SpotlightCard>
             </div>
             <div className="metrics" aria-label="Métriques de mobilisation">
               <div><span>Alertés, accepté, arrivés, donnés</span><b>{s.funnel.alerted} → {s.funnel.accepted} → {s.funnel.arrived} → {s.funnel.donated}</b></div>
@@ -210,8 +243,8 @@ export default function Page() {
                 {data.audit.slice(0, 4).map((e) => <li key={e.id}><b>{ago(e.at)}</b><span>{e.detail}</span></li>)}
               </ul>
             </div>
-            <DemoBar demo={data.demo} t={t} lang={lang} role={role} busy={busy} onStart={startDemo} onNext={nextDemo} />
-            <div className="mission">
+            <div data-tour="demo"><DemoBar demo={data.demo} t={t} lang={lang} role={role} busy={busy} onStart={startDemo} onNext={nextDemo} /></div>
+            <div className="mission" data-tour="mission">
               <div className="pane queuePane">
                 <h2>{t.queue}</h2>
                 <p className="sub">{t.queueSub}</p>
@@ -262,7 +295,7 @@ export default function Page() {
         {view === "appeals" && (
           <>
             <div className="topbar"><div><h1>Appels</h1><p className="lede">Chaque appel suit le même chemin: structuré, vérifié par un humain, mobilisé en vagues, clôturé.</p></div></div>
-            <div className="filters">
+            <div className="filters" data-tour="appealsList">
               {[["active", "Actifs"], ["pending_verification", "À vérifier"], ["closed", "Clôturés"], ["expired", "Expirés"], ["rejected", "Rejetés"], ["all", "Tous"]].map(([k, label]) => (
                 <button key={k} aria-pressed={filter === k} className={filter === k ? "on" : ""} onClick={() => setFilter(k)}>{label}</button>
               ))}
@@ -277,14 +310,14 @@ export default function Page() {
           <AppealDetail a={selected} role={role} busy={busy} act={act} back={() => setView("dispatch")} />
         )}
 
-        {view === "new" && <NewAppeal act={act} busy={busy} done={(j) => { if (j) { setSelectedId(j.appeals[0].id); setView("appeal"); } }} />}
+        {view === "new" && <div data-tour="newAppeal"><NewAppeal act={act} busy={busy} done={(j) => { if (j) { setSelectedId(j.appeals[0].id); setView("appeal"); } }} /></div>}
 
         {view === "donors" && <Donors data={data} act={act} busy={busy} />}
-        {view === "donor" && <DonorMobile data={data} t={t} lang={lang} role={role} act={act} busy={busy} onStartDemo={startDemo} setRole={setRole} />}
+        {view === "donor" && <DonorMobile data={data} t={t} lang={lang} role={role} user={user} act={act} busy={busy} onStartDemo={startDemo} onAuthOpen={() => setAuthOpen(true)} />}
         {view === "audit" && (
           <>
             <div className="topbar"><div><h1>Journal d'audit</h1><p className="lede">Chaque décision humaine, chaque vague, chaque réponse. Rien sans trace.</p></div></div>
-            <ul className="audit">
+            <ul className="audit" data-tour="auditList">
               {data.audit.map((e) => (
                 <li key={e.id}>
                   <time>{ago(e.at)}</time>
@@ -295,6 +328,9 @@ export default function Page() {
           </>
         )}
       </section>
+      <Tour open={tourOpen} onClose={closeTour} setView={setView} />
+      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} demoAccounts={demoAccounts}
+        onAuth={(u) => { setUser(u); if (u.role === "donor") setView("donor"); }} />
     </main>
   );
 }
@@ -393,7 +429,7 @@ function Inspector({ a, t, role, busy, act, onOpen }) {
   );
 }
 
-function DonorMobile({ data, t, lang, role, act, busy, onStartDemo, setRole }) {
+function DonorMobile({ data, t, lang, role, user, act, busy, onStartDemo, onAuthOpen }) {
   const alert = data.appeals
     .filter((a) => ["mobilising", "covered"].includes(a.status))
     .flatMap((a) => a.ranked.filter((d) => ["notified", "no_reply", "accepted"].includes(d.state)).map((d) => ({ a, d })))[0];
@@ -403,7 +439,7 @@ function DonorMobile({ data, t, lang, role, act, busy, onStartDemo, setRole }) {
         <h1>{t.donorSpace}</h1>
         <p className="lede">{lang === "ar" ? "تنبيه واحد واضح، جوج أزرار، بلا ضغط. الرفض ما كيبدل حتى حاجة في بلاصتك في السجل." : "Une alerte claire, deux boutons, zéro pression. Refuser ne change rien à votre place dans le registre."}</p>
       </div></div>
-      <div className="phone" role="region" aria-label="Alerte donneur, vue mobile">
+      <div className="phone" data-tour="donorPhone" role="region" aria-label="Alerte donneur, vue mobile">
         <div className="phoneBar"><span>9atra</span><span className="syntheticBadge">{t.synthetic}</span></div>
         {!alert ? (
           <div className="phoneBody">
@@ -411,25 +447,25 @@ function DonorMobile({ data, t, lang, role, act, busy, onStartDemo, setRole }) {
             <p className="sub">Vous ne recevez une alerte que si un appel vérifié a besoin de votre groupe, près de chez vous, et que vous êtes éligible.</p>
             {role === "coordinator"
               ? <button className="btn red big" disabled={busy} onClick={onStartDemo}>▶ {t.launchDemo}</button>
-              : <button className="btn red big" onClick={() => setRole("coordinator")}>Passer en rôle coordinateur pour lancer la démo</button>}
+              : <button className="btn red big" onClick={onAuthOpen}>Se connecter en coordinatrice démo pour lancer la démo</button>}
             <p className="meta">Puis avancez la démo jusqu'à la vague 1 et revenez ici.</p>
           </div>
         ) : (
           <div className="phoneBody">
-            <p className="phoneHello">{lang === "ar" ? "السلام" : "Bonjour"} {alert.d.name}</p>
+            <p className="phoneHello">{lang === "ar" ? "السلام" : "Bonjour"} {user?.role === "donor" ? user.name : alert.d.name}</p>
             <p className="phoneTitle"><b>{alert.a.bloodType}</b> · {alert.a.hospital}</p>
             <p className="sub">{alert.a.service}, {alert.a.city}. {alert.a.remaining} unité{alert.a.remaining > 1 ? "s" : ""} encore cherchée{alert.a.remaining > 1 ? "s" : ""}, {remainingLabel(alert.a)}. Appel vérifié par un coordinateur, code {alert.a.code}.</p>
             <ul className="phoneWhy">{alert.d.why.slice(0, 3).map((w) => <li key={w}>{w}</li>)}</ul>
             {alert.d.state === "accepted" ? (
               <>
                 <p className="phoneOk">✓ {lang === "ar" ? "شكرا، تأكد الحضور ديالك. المركز كيتسناك." : "Merci, votre venue est confirmée. Le centre vous attend."}</p>
-                <button className="btn big" disabled={busy} onClick={() => act({ action: "reply", appealId: alert.a.id, donorId: alert.d.id, reply: "arrived" }, "donor")}>
+                <button className="btn big" disabled={busy} onClick={() => act({ action: "reply", appealId: alert.a.id, donorId: alert.d.id, reply: "arrived" })}>
                   {lang === "ar" ? "وصلت للمركز" : "Je suis arrivé au centre"}</button>
               </>
             ) : (
               <div className="donorButtons">
-                <button className="btn red big" disabled={busy} onClick={() => act({ action: "reply", appealId: alert.a.id, donorId: alert.d.id, reply: "accepted" }, "donor")}>{t.canGive}</button>
-                <button className="btn ghost big" disabled={busy} onClick={() => act({ action: "reply", appealId: alert.a.id, donorId: alert.d.id, reply: "declined" }, "donor")}>{t.notThisTime}</button>
+                <button className="btn red big" disabled={busy} onClick={() => act({ action: "reply", appealId: alert.a.id, donorId: alert.d.id, reply: "accepted" })}>{t.canGive}</button>
+                <button className="btn ghost big" disabled={busy} onClick={() => act({ action: "reply", appealId: alert.a.id, donorId: alert.d.id, reply: "declined" })}>{t.notThisTime}</button>
               </div>
             )}
             <p className="meta">L'éligibilité finale reste décidée par le centre de transfusion. Statut public: {alert.a.publicPath}</p>
