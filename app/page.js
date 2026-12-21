@@ -103,6 +103,7 @@ export default function Page() {
     () => data?.appeals.find((a) => a.id === selectedId) || data?.appeals[0],
     [data, selectedId]
   );
+  const selectAppeal = useCallback((id) => setSelectedId(id), []);
 
   if (!data) return (
     <main className="shell" aria-busy="true" aria-label="Chargement de 9atra">
@@ -135,7 +136,6 @@ export default function Page() {
   const openAppeal = (id) => { setSelectedId(id); setView("appeal"); };
   const sel = data.appeals.find((a) => a.id === selectedId) || active[0] || selected;
   const missionList = sel && !active.some((a) => a.id === sel.id) ? [sel, ...active] : active;
-  const selectAppeal = useCallback((id) => setSelectedId(id), []);
   const startDemo = async () => { const j = await act({ action: "demoStart" }); if (j) { setSelectedId("a1"); setView("dispatch"); } };
   const nextDemo = async () => { const j = await act({ action: "demoNext" }); if (j) { setSelectedId("a1"); setView("dispatch"); } };
 
