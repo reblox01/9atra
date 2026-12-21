@@ -18,6 +18,10 @@ Live: https://9atra.vercel.app
 - Replies recorded per donor, covered state stops new waves, closure by coordinator
 - Audit journal: every intake, verification, wave, reply, rejection, closure
 - Mock role auth (coordinator / donor / public) enforced in API routes via header
+- Leaflet map of Casablanca (OpenStreetMap tiles): hospital pins, quartier-level
+  donor points (never exact addresses), 3/6 km radius rings, animated wave routes
+- Live pulse strip from the audit journal, appeal progress stepper, real donation
+  photo (MartinD, CC BY-SA 2.5, Wikimedia Commons), responsive mobile shell
 
 ## Honest limits
 
@@ -28,5 +32,5 @@ WhatsApp/SMS sending, transfusion-centre partnership, persistent database.
 
 ## Run
 
-npm test   # 10 tests: engine + platform lifecycle
+npm test   # 13 tests: engine + platform lifecycle + geo
 npm run build && npm run start
