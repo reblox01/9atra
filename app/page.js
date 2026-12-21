@@ -100,11 +100,11 @@ export default function Page() {
             </div>
             <div className="kpis">
               <div className="kpi"><span>Appels actifs</span><b>{s.activeAppeals}</b><small>{s.pendingVerification} en attente de vérification</small></div>
-              <div className="kpi"><span>Unités encore cherchées</span><b className="red">{s.unitsStillNeeded}</b><small>sur les appels actifs</small></div>
+              <div className="kpi"><span>Unités encore cherchées</span><b>{s.unitsStillNeeded}</b><small>sur les appels actifs</small></div>
               <div className="kpi"><span>Donneurs éligibles</span><b>{s.eligibleDonors}</b><small>sur {s.totalDonors} inscrits au registre</small></div>
               <div className="kpi"><span>Alertes envoyées</span><b>{s.alertsSent}</b><small>ciblées, jamais en masse</small></div>
             </div>
-            <div className="grid2">
+            <div className="grid2 dispatchGrid">
               <div>
                 <h2>File de dispatch</h2>
                 <p className="sub">Cliquez une étiquette pour vérifier, mobiliser ou clôturer.</p>
@@ -119,11 +119,19 @@ export default function Page() {
                     <div className="bar" key={t.type}>
                       <b>{t.type}</b>
                       <div className="track"><div className="fill" style={{ width: `${Math.min(100, t.donors * 22)}%` }} /></div>
-                      <small>{t.donors} dispo{t.demand ? `, ${t.demand} cherchée${t.demand > 1 ? "s" : ""}` : ""}</small>
+                      <small>{t.donors}&nbsp;dispo{t.demand ? ` · ${t.demand}&nbsp;cherchée${t.demand > 1 ? "s" : ""}` : ""}</small>
                     </div>
                   ))}
                 </div>
-                <div className="actions">
+                <div className="rule">
+                  <h3>Règle de dispatch</h3>
+                  <ul>
+                    <li>Vagues de 3 donneurs, jamais tout le registre.</li>
+                    <li>Groupe exact et proximité d'abord, O- préservé pour les urgences sans alternative.</li>
+                    <li>Besoin couvert, le coordinateur clôture et les partages s'arrêtent.</li>
+                  </ul>
+                </div>
+                <div className="actions panelFoot">
                   <button className="btn ghost small" disabled={busy} onClick={() => act({ action: "reset" })}>Réinitialiser la démo</button>
                 </div>
               </div>
@@ -174,7 +182,7 @@ function AppealLabel({ a, onOpen }) {
   const [label, cls] = STATUS[a.status];
   return (
     <button className="label" onClick={() => onOpen(a.id)} aria-label={`Ouvrir l'appel ${a.code}, ${a.bloodType}, ${a.hospital}`}>
-      <div className="type"><b>{a.bloodType}</b><span>{a.urgency === "critique" ? "Critique" : a.urgency === "urgent" ? "Urgent" : "Standard"}, sous {a.deadlineHours} h</span></div>
+      <div className="type"><b>{a.bloodType}</b><span className="urgency">{a.urgency === "critique" ? "Critique" : a.urgency === "urgent" ? "Urgent" : "Standard"}<span className="deadline">sous&nbsp;{a.deadlineHours}&nbsp;h</span></span></div>
       <div className="body">
         <div className="row1"><span className="hosp">{a.hospital}, {a.city}</span><span className={`pill ${cls}`}>{label}</span></div>
         <div className="meta">{a.service} · reçu {ago(a.createdAt)} via {a.source} · <span className="code">{a.code}</span></div>
