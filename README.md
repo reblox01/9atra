@@ -28,7 +28,17 @@ Live: https://9atra.vercel.app
 - Status-aware WhatsApp preview in French and Darija, copy-ready; why each
   donor was picked, explained per donor
 - Audit journal: every intake, verification, wave, reply, rejection, closure
-- Mock role simulation (coordinator / donor / public) enforced in API routes via header; not authentication, production needs real accounts
+- Real auth: scrypt password hashing, hashed session tokens in httpOnly
+  cookies, roles (coordinator / donor / public) enforced server-side from the
+  account, never a header. Demo accounts one-click (nadia@9atra.demo /
+  yassine@9atra.demo, demo1234); donor/public self-signup; coordinator
+  accounts seeded only, dispatch power is granted not claimed
+- Guided demo tour: 9-step spotlight walkthrough of the live platform
+  (hero, KPIs, pitch demo, mission control, intake, verification, donor,
+  audit, accounts), keyboard navigable, auto-offered on first visit
+- Awwwards layer: poster hero with floating drop, marquee, shimmer CTA,
+  spotlight KPI cards with number tickers, border-beam auth card; patterns
+  from MagicUI, 21st.dev and shadcn/ui adapted to 9atra tokens
 - Abuse guard: rate limits, body/field caps, demo registry caps, security headers (CSP, frame denial)
 - Leaflet map of Casablanca (OpenStreetMap tiles): hospital pins, quartier-level
   donor points (never exact addresses), 3/6 km radius rings, animated wave routes
@@ -46,11 +56,11 @@ Live: https://9atra.vercel.app
 ## Honest limits
 
 Synthetic data only, clearly labelled. Server state is in-memory and resets on cold
-start. No real alerts, no hospital integration, no real auth yet. Production needs:
-donor registry with consent and blood-card verification, coordinator accounts,
+start. No real alerts, no hospital integration, auth users/sessions also in-memory. Production needs:
+donor registry with consent and blood-card verification, coordinator MFA,
 WhatsApp/SMS sending, transfusion-centre partnership, persistent database.
 
 ## Run
 
-npm test   # 22 tests: engine + platform lifecycle, expiry, duplicates, funnel + geo
+npm test   # 24 tests: engine, platform, geo + auth (hashing, sessions, roles)
 npm run build && npm run start
