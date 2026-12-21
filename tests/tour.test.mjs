@@ -42,3 +42,10 @@ test("mobile burger drawer: aria, backdrop, numbered nav, tour opens drawer for 
   assert.ok(css.includes(".sidePanel.open") && css.includes(".burger.open span:nth-child(1)"));
   assert.ok(tour.includes("9atra:open-menu") && page.includes("9atra:open-menu"));
 });
+
+test("top navbar all sizes, burger only on mobile", () => {
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.ok(css.includes(".shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto"));
+  assert.ok(css.includes(".side{position:sticky;top:0;z-index:70;height:auto;flex-direction:row"));
+  assert.ok(css.includes(".burger{display:none}"));
+});
