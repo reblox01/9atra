@@ -10,6 +10,7 @@ export default function MapPanel({ appeals, donors, selected, onOpen }) {
   const [showDonors, setShowDonors] = useState(true);
   const [showRoutes, setShowRoutes] = useState(true);
   const [ready, setReady] = useState(false);
+  const lastSel = useRef(null);
 
   useEffect(() => {
     let dead = false;
@@ -50,10 +51,10 @@ export default function MapPanel({ appeals, donors, selected, onOpen }) {
 
       // Routes first, under markers: animated dashes flow donor -> hospital.
       if (selected && showRoutes) {
-        selected.ranked.slice(0, 9).forEach((d) => {
+        selected.ranked.filter((d) => d.state !== "waiting" || selected.nextWaveDonors?.includes(d.id)).forEach((d) => {
           const active = d.state !== "waiting";
           const line = L.polyline([[d.lat, d.lng], [selected.lat, selected.lng]], {
-            color: d.state === "accepted" ? "#17663a" : "#b3122e",
+            color: ["accepted", "arrived", "donated"].includes(d.state) ? "#17663a" : d.state === "waiting" ? "#8a5a00" : "#b3122e",
             weight: active ? 2.4 : 1.2, opacity: active ? .9 : .35,
             className: active ? "route-flow" : "route-wait",
           }).addTo(group);
@@ -64,9 +65,11 @@ export default function MapPanel({ appeals, donors, selected, onOpen }) {
       if (showDonors) {
         donors.forEach((d) => {
           const eligible = d.available && d.daysSinceLastDonation >= 56;
+          const inSel = selected?.ranked.find((r) => r.id === d.id);
+          const pinCls = inSel && inSel.state !== "waiting" ? "alerted" : selected?.nextWaveDonors?.includes(d.id) ? "next" : "";
           const icon = L.divIcon({
             className: "pin-wrap",
-            html: `<span class="pin donor ${eligible ? "" : "off"}">${esc(d.bloodType)}</span>`,
+            html: `<span class="pin donor ${eligible ? "" : "off"} ${pinCls}">${esc(d.bloodType)}</span>`,
             iconSize: [34, 22], iconAnchor: [17, 11],
           });
           L.marker([d.lat, d.lng], { icon }).addTo(group)
@@ -88,7 +91,10 @@ export default function MapPanel({ appeals, donors, selected, onOpen }) {
         });
       });
 
-      if (selected) map.flyTo([selected.lat, selected.lng], Math.max(map.getZoom(), 12), { duration: .8 });
+      if (selected && lastSel.current !== selected.id) {
+        lastSel.current = selected.id;
+        map.flyTo([selected.lat, selected.lng], Math.max(map.getZoom(), 12), { duration: .8 });
+      }
     })();
   }, [ready, appeals, donors, selected, showDonors, showRoutes, onOpen]);
 
@@ -110,6 +116,7 @@ export default function MapPanel({ appeals, donors, selected, onOpen }) {
         <span><i className="lg donor" /> Donneur éligible</span>
         <span><i className="lg off" /> En pause ou trop récent</span>
         <span><i className="lg ring" /> Rayons 3 et 6 km</span>
+        <span>Traits: alertés en rouge, prochaine vague en ambre, confirmés en vert</span>
       </div>
     </div>
   );

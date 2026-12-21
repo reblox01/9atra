@@ -2,6 +2,26 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 const MapPanel = dynamic(() => import("./MapPanel"), { ssr: false, loading: () => <div className="mapCard"><div className="map mapLoading">Carte de Casablanca…</div></div> });
+import QrCode from "./QrCode";
+
+const T = {
+  fr: { dispatch:"Dispatch", appeals:"Appels", toVerify:"à vérifier", newAppeal:"Nouvel appel", donors:"Donneurs", donorSpace:"Espace donneur", audit:"Journal d'audit",
+    brandSub:"Dispatch don de sang, Casablanca", synthetic:"Données synthétiques, démo FORWARD",
+    h1:(n)=> n>0?`${n} appel attend un humain.`:"Aucun appel en attente.",
+    lede:"Rien ne circule avant vérification. Ensuite, des vagues ciblées de donneurs compatibles, dimensionnées au besoin restant, pas un groupe de 240 personnes.",
+    cta:"Structurer un appel reçu", kpiActive:"Appels actifs", kpiUnits:"Unités encore cherchées", kpiDonors:"Donneurs éligibles", kpiAlerts:"Alertes envoyées",
+    queue:"File de dispatch", queueSub:"Sélectionnez un appel, la carte et l'inspecteur suivent.", inspector:"Appel sélectionné", openDetail:"Ouvrir le détail",
+    launchDemo:"Lancer démo", nextStep:"Étape suivante", restartDemo:"Recommencer la démo", demoDone:"Démo terminée, appel clôturé.",
+    excluded:"Non alertés, et pourquoi", canGive:"Je peux donner", notThisTime:"Pas cette fois" },
+  ar: { dispatch:"لوحة التحكم", appeals:"النداءات", toVerify:"للتحقق", newAppeal:"نداء جديد", donors:"المتبرعون", donorSpace:"فضاء المتبرع", audit:"سجل التدقيق",
+    brandSub:"تنسيق التبرع بالدم، الدار البيضاء", synthetic:"بيانات تجريبية، عرض FORWARD",
+    h1:(n)=> n>0?`${n} نداء كيتسنى إنسان يتحقق منو.`:"لا نداء في الانتظار.",
+    lede:"حتى حاجة ما كتنتشر قبل التحقق. من بعد، موجات موجهة لمتبرعين متوافقين، على قد الحاجة اللي بقات، ماشي مجموعة ديال 240 شخص.",
+    cta:"نظّم نداء توصلت به", kpiActive:"النداءات النشطة", kpiUnits:"الوحدات المطلوبة", kpiDonors:"المتبرعون المؤهلون", kpiAlerts:"التنبيهات المرسلة",
+    queue:"قائمة الإرسال", queueSub:"اختار نداء، الخريطة والتفاصيل كيتبعوه.", inspector:"النداء المختار", openDetail:"افتح التفاصيل",
+    launchDemo:"ابدأ العرض", nextStep:"الخطوة التالية", restartDemo:"أعد العرض", demoDone:"سالي العرض، تسد النداء.",
+    excluded:"ما تنبهوش، وعلاش", canGive:"يمكنني التبرع", notThisTime:"ليس هذه المرة" },
+};
 
 const STATUS = {
   pending_verification: ["À vérifier", "amber"],
@@ -49,6 +69,8 @@ export default function Page() {
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState("active");
   const [now, setNow] = useState(Date.now());
+  const [lang, setLang] = useState("fr");
+  const t = T[lang];
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
 
   const load = useCallback(async () => {
@@ -57,12 +79,12 @@ export default function Page() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const act = async (payload) => {
+  const act = async (payload, roleOverride) => {
     setBusy(true); setError("");
     try {
       const r = await fetch("/api/action", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-9atra-role": role },
+        headers: { "Content-Type": "application/json", "x-9atra-role": roleOverride || role },
         body: JSON.stringify(payload),
       });
       const j = await r.json();
@@ -82,9 +104,13 @@ export default function Page() {
       <aside className="side">
         <div className="brand">
           <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path fill="#b3122e" d="M12 1.8C12 1.8 4.6 10.4 4.6 15.2a7.4 7.4 0 0 0 14.8 0C19.4 10.4 12 1.8 12 1.8Z" /></svg>
-          <div><b>9atra</b><span>Dispatch don de sang, Casablanca</span></div>
+          <div><b>9atra</b><span>{t.brandSub}</span></div>
         </div>
-        <span className="syntheticBadge">Données synthétiques, démo FORWARD</span>
+        <span className="syntheticBadge">{t.synthetic}</span>
+        <div className="langToggle" role="group" aria-label="Langue / اللغة">
+          <button className={lang === "fr" ? "on" : ""} onClick={() => setLang("fr")}>FR</button>
+          <button className={lang === "ar" ? "on" : ""} onClick={() => setLang("ar")}>العربية</button>
+        </div>
         <div className="skel skelNav" /><div className="skel skelNav" /><div className="skel skelNav" />
       </aside>
       <section className="sheet">
@@ -100,9 +126,14 @@ export default function Page() {
   const active = data.appeals.filter((a) => ["pending_verification", "mobilising", "covered"].includes(a.status));
 
   const openAppeal = (id) => { setSelectedId(id); setView("appeal"); };
+  const sel = data.appeals.find((a) => a.id === selectedId) || active[0] || selected;
+  const missionList = sel && !active.some((a) => a.id === sel.id) ? [sel, ...active] : active;
+  const selectAppeal = useCallback((id) => setSelectedId(id), []);
+  const startDemo = async () => { setRole("coordinator"); const j = await act({ action: "demoStart" }, "coordinator"); if (j) { setSelectedId("a1"); setView("dispatch"); } };
+  const nextDemo = async () => { const j = await act({ action: "demoNext" }, "coordinator"); if (j) { setSelectedId("a1"); setView("dispatch"); } };
 
   return (
-    <main className="shell">
+    <main className="shell" dir={lang === "ar" ? "rtl" : "ltr"} lang={lang}>
       <aside className="side">
         <div className="brand">
           <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path fill="#b3122e" d="M12 1.8C12 1.8 4.6 10.4 4.6 15.2a7.4 7.4 0 0 0 14.8 0C19.4 10.4 12 1.8 12 1.8Z" /></svg>
@@ -110,11 +141,12 @@ export default function Page() {
         </div>
         <span className="syntheticBadge">Données synthétiques, démo FORWARD</span>
         <nav className="nav" aria-label="Plateforme">
-          <button className={view === "dispatch" ? "on" : ""} onClick={() => setView("dispatch")}>Dispatch</button>
-          <button className={view === "appeals" ? "on" : ""} onClick={() => setView("appeals")}>Appels {s.pendingVerification > 0 && <span className="count">{s.pendingVerification} à vérifier</span>}</button>
-          <button className={view === "new" ? "on" : ""} onClick={() => setView("new")}>Nouvel appel</button>
-          <button className={view === "donors" ? "on" : ""} onClick={() => setView("donors")}>Donneurs</button>
-          <button className={view === "audit" ? "on" : ""} onClick={() => setView("audit")}>Journal d'audit</button>
+          <button className={view === "dispatch" ? "on" : ""} onClick={() => setView("dispatch")}>{t.dispatch}</button>
+          <button className={view === "appeals" ? "on" : ""} onClick={() => setView("appeals")}>{t.appeals} {s.pendingVerification > 0 && <span className="count">{s.pendingVerification} {t.toVerify}</span>}</button>
+          <button className={view === "new" ? "on" : ""} onClick={() => setView("new")}>{t.newAppeal}</button>
+          <button className={view === "donors" ? "on" : ""} onClick={() => setView("donors")}>{t.donors}</button>
+          <button className={view === "donor" ? "on" : ""} onClick={() => { setRole("donor"); setView("donor"); }}>{t.donorSpace}</button>
+          <button className={view === "audit" ? "on" : ""} onClick={() => setView("audit")}>{t.audit}</button>
         </nav>
         <div className="role">
           <label htmlFor="role">Connecté en tant que (démo)</label>
@@ -125,7 +157,8 @@ export default function Page() {
           </select>
         </div>
         <div className="sideFoot">
-          <button className="btn ghost small" disabled={busy} onClick={() => act({ action: "reset" })}>Réinitialiser les données synthétiques</button>
+          <button className="btn red demoLaunch" disabled={busy} onClick={startDemo}>▶ {t.launchDemo}</button>
+          <button className="btn ghost small" disabled={busy} onClick={() => act({ action: "reset" }, "coordinator")}>Réinitialiser les données synthétiques</button>
           <p className="foot">Aucune alerte réelle n'est envoyée. L'éligibilité finale reste décidée par le centre de transfusion.</p>
         </div>
       </aside>
@@ -136,20 +169,20 @@ export default function Page() {
           <>
             <div className="topbar">
               <div>
-                <h1>{s.pendingVerification > 0 ? `${s.pendingVerification} appel attend un humain.` : "Aucun appel en attente."}</h1>
-                <p className="lede">Rien ne circule avant vérification. Ensuite, des vagues ciblées de donneurs compatibles, dimensionnées au besoin restant, pas un groupe de 240 personnes.</p>
+                <h1>{t.h1(s.pendingVerification)}</h1>
+                <p className="lede">{t.lede}</p>
               </div>
-              <button className="btn red" onClick={() => setView("new")}>Structurer un appel reçu</button>
+              <button className="btn red" onClick={() => setView("new")}>{t.cta}</button>
             </div>
             <figure className="mobileArt">
               <img src="/images/donation.jpg" alt="Collecte de sang auprès d'un donneur, poche en cours de remplissage" />
               <figcaption><b>Une poche, une personne, un délai.</b><span>Vérifié par un humain, mobilisé en vagues, fermé dès que couvert.</span></figcaption>
             </figure>
             <div className="kpis">
-              <div className="kpi"><span>Appels actifs</span><b>{s.activeAppeals}</b><small>{s.pendingVerification} en attente de vérification</small></div>
-              <div className="kpi"><span>Unités encore cherchées</span><b>{s.unitsStillNeeded}</b><small>sur les appels actifs</small></div>
-              <div className="kpi"><span>Donneurs éligibles</span><b>{s.eligibleDonors}</b><small>sur {s.totalDonors} inscrits au registre</small></div>
-              <div className="kpi"><span>Alertes envoyées</span><b>{s.alertsSent}</b><small>ciblées, jamais en masse</small></div>
+              <div className="kpi"><span>{t.kpiActive}</span><b>{s.activeAppeals}</b><small>{s.pendingVerification} en attente de vérification</small></div>
+              <div className="kpi"><span>{t.kpiUnits}</span><b>{s.unitsStillNeeded}</b><small>sur les appels actifs</small></div>
+              <div className="kpi"><span>{t.kpiDonors}</span><b>{s.eligibleDonors}</b><small>sur {s.totalDonors} inscrits au registre</small></div>
+              <div className="kpi"><span>{t.kpiAlerts}</span><b>{s.alertsSent}</b><small>ciblées, jamais en masse</small></div>
             </div>
             <div className="metrics" aria-label="Métriques de mobilisation">
               <div><span>Alertés, accepté, arrivés, donnés</span><b>{s.funnel.alerted} → {s.funnel.accepted} → {s.funnel.arrived} → {s.funnel.donated}</b></div>
@@ -166,13 +199,20 @@ export default function Page() {
                 {data.audit.slice(0, 4).map((e) => <li key={e.id}><b>{ago(e.at)}</b><span>{e.detail}</span></li>)}
               </ul>
             </div>
-            <div className="grid2 dispatchGrid">
-              <div>
-                <h2>File de dispatch</h2>
-                <p className="sub">Cliquez une étiquette pour vérifier, mobiliser ou clôturer.</p>
+            <DemoBar demo={data.demo} t={t} lang={lang} busy={busy} onStart={startDemo} onNext={nextDemo} />
+            <div className="mission">
+              <div className="pane queuePane">
+                <h2>{t.queue}</h2>
+                <p className="sub">{t.queueSub}</p>
                 {active.length === 0 && <div className="empty">Aucun appel actif. Structurez le prochain message reçu.</div>}
-                {active.map((a) => <AppealLabel key={a.id} a={a} onOpen={openAppeal} />)}
+                {missionList.map((a) => <AppealLabel key={a.id} a={a} selected={sel?.id === a.id} onOpen={selectAppeal} />)}
               </div>
+              <div className="pane mapPane">
+                <MapPanel appeals={missionList} donors={data.donors} selected={sel} onOpen={selectAppeal} />
+              </div>
+              {sel && <Inspector a={sel} t={t} busy={busy} act={act} onOpen={openAppeal} />}
+            </div>
+            <div className="belowMission">
               <div className="panel">
                 <h2>Donneurs éligibles par groupe</h2>
                 <p className="sub">Registre synthétique, demande active à droite.</p>
@@ -194,11 +234,10 @@ export default function Page() {
                   </ul>
                 </div>
                 <div className="actions panelFoot">
-                  <button className="btn ghost small" disabled={busy} onClick={() => act({ action: "reset" })}>Réinitialiser la démo</button>
+                  <button className="btn ghost small" disabled={busy} onClick={() => act({ action: "reset" }, "coordinator")}>Réinitialiser la démo</button>
                 </div>
               </div>
             </div>
-            <MapPanel appeals={active} donors={data.donors} selected={active[0]} onOpen={openAppeal} />
             <figure className="photoStrip">
               <img src="/images/donation.jpg" alt="Collecte de sang auprès d'un donneur, poche en cours de remplissage" loading="lazy" />
               <figcaption>
@@ -230,6 +269,7 @@ export default function Page() {
         {view === "new" && <NewAppeal act={act} busy={busy} done={(j) => { if (j) { setSelectedId(j.appeals[0].id); setView("appeal"); } }} />}
 
         {view === "donors" && <Donors data={data} act={act} busy={busy} />}
+        {view === "donor" && <DonorMobile data={data} t={t} lang={lang} act={act} busy={busy} onStartDemo={startDemo} />}
         {view === "audit" && (
           <>
             <div className="topbar"><div><h1>Journal d'audit</h1><p className="lede">Chaque décision humaine, chaque vague, chaque réponse. Rien sans trace.</p></div></div>
@@ -248,10 +288,148 @@ export default function Page() {
   );
 }
 
-function AppealLabel({ a, onOpen }) {
+
+function UnitsBar({ a }) {
+  const pct = Math.min(100, Math.round((a.confirmed / a.unitsNeeded) * 100));
+  return (
+    <div className="unitsBar" aria-label={`${a.confirmed} unités confirmées sur ${a.unitsNeeded}`}>
+      <div className="unitsBarHead"><b>{a.confirmed}/{a.unitsNeeded} unités confirmées</b><span>{a.remaining > 0 ? `${a.remaining} encore cherchée${a.remaining > 1 ? "s" : ""}` : "Besoin couvert"}</span></div>
+      <div className="unitsTrack">{Array.from({ length: a.unitsNeeded }).map((_, i) => (
+        <span key={i} className={i < a.confirmed ? "seg full" : "seg"} />))}
+      </div>
+      <small>{pct}% du besoin sécurisé, {a.funnel.donated} déjà donnée{a.funnel.donated > 1 ? "s" : ""}</small>
+    </div>
+  );
+}
+
+function WaveStepper({ a }) {
+  if (!a.waveGroups?.length) return (
+    <div className="waveStepper emptyWaves"><b>Aucune vague envoyée</b><span>La mobilisation démarre après vérification humaine.</span></div>
+  );
+  return (
+    <ol className="waveStepper" aria-label="Vagues de mobilisation">
+      {a.waveGroups.map((g) => (
+        <li key={g.n} className={g.sent ? "sent" : "next"}>
+          <div className="waveHead"><span className="waveNum">{g.n}</span>
+            <b>Vague {g.n}</b><span className={`pill ${g.sent ? "red" : "amber"}`}>{g.sent ? "Envoyée" : "Prochaine, dimensionnée au besoin"}</span></div>
+          <ul>{g.donors.map((d) => { const [rl, rc] = REPLY[d.state] || REPLY.waiting; return (
+            <li key={d.id}><span>{d.name} <b>{d.bloodType}</b> · {d.area}</span><span className={`pill ${rc}`}>{rl}</span></li>); })}
+          </ul>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Exclusions({ a, compact }) {
+  const list = compact ? a.excluded.slice(0, 3) : a.excluded;
+  return (
+    <div className="exclusions">
+      <h3>Non alertés, et pourquoi <span className="count">{a.excluded.length}</span></h3>
+      <p className="sub">Chaque exclusion est expliquée, comme chaque sélection.</p>
+      <ul>{list.map((d) => (
+        <li key={d.id}><div><b>{d.name}</b> <span className="pill">{d.bloodType}</span> <span className="meta">{d.area}</span>
+          <div className="why">{d.reasons.join(" · ")}</div></div></li>))}
+      </ul>
+      {compact && a.excluded.length > 3 && <small className="meta">+ {a.excluded.length - 3} autres dans le détail de l'appel.</small>}
+    </div>
+  );
+}
+
+function DemoBar({ demo, t, lang, busy, onStart, onNext }) {
+  if (!demo) return (
+    <div className="demoBar">
+      <div><b>Scénario de pitch, déterministe</b><span>Même appel O-, mêmes donneurs, même issue à chaque lancement. Zéro improvisation devant le jury.</span></div>
+      <button className="btn red" disabled={busy} onClick={onStart}>▶ {t.launchDemo}</button>
+    </div>
+  );
+  const step = demo.steps[demo.step];
+  return (
+    <div className="demoBar live" aria-live="polite">
+      <div className="demoStep">
+        <span className="demoCount">Démo {demo.step}/{demo.total}</span>
+        <b>{lang === "ar" ? step.ar : step.fr}</b>
+        <div className="demoTrack">{demo.steps.slice(1).map((_, i) => <span key={i} className={i < demo.step ? "on" : ""} />)}</div>
+      </div>
+      {demo.completed
+        ? <><span className="pill green">{t.demoDone}</span><button className="btn ghost small" disabled={busy} onClick={onStart}>{t.restartDemo}</button></>
+        : <button className="btn red" disabled={busy} onClick={onNext}>{t.nextStep} →</button>}
+    </div>
+  );
+}
+
+function Inspector({ a, t, busy, act, onOpen }) {
   const [label, cls] = STATUS[a.status];
   return (
-    <button className="label" onClick={() => onOpen(a.id)} aria-label={`Ouvrir l'appel ${a.code}, ${a.bloodType}, ${a.hospital}`}>
+    <div className="pane inspector">
+      <div className="inspHead"><h2>{t.inspector}</h2><span className={`pill ${cls}`}>{label}</span></div>
+      <p className="inspTitle"><b className="inspType">{a.bloodType}</b> {a.hospital}</p>
+      <p className="sub">{a.service}, {a.city} · <span className="code">{a.code}</span> · {remainingLabel(a)}</p>
+      <UnitsBar a={a} />
+      <WaveStepper a={a} />
+      <div className="actions">
+        {a.status === "mobilising" && a.nextWaveSize > 0 && (
+          <button className="btn red" disabled={busy} onClick={() => act({ action: "wave", appealId: a.id }, "coordinator")}>
+            Envoyer la vague {a.wavesSent + 1} ({a.nextWaveSize})</button>)}
+        {a.status === "covered" && (
+          <button className="btn red" disabled={busy} onClick={() => act({ action: "close", appealId: a.id }, "coordinator")}>Clôturer, arrêter les partages</button>)}
+        <button className="btn ghost" onClick={() => onOpen(a.id)}>{t.openDetail}</button>
+      </div>
+      <Exclusions a={a} compact />
+      <QrCode path={a.publicPath} size={112} />
+    </div>
+  );
+}
+
+function DonorMobile({ data, t, lang, act, busy, onStartDemo }) {
+  const alert = data.appeals
+    .filter((a) => ["mobilising", "covered"].includes(a.status))
+    .flatMap((a) => a.ranked.filter((d) => ["notified", "no_reply", "accepted"].includes(d.state)).map((d) => ({ a, d })))[0];
+  return (
+    <div className="donorWrap">
+      <div className="topbar"><div>
+        <h1>{t.donorSpace}</h1>
+        <p className="lede">{lang === "ar" ? "تنبيه واحد واضح، جوج أزرار، بلا ضغط. الرفض ما كيبدل حتى حاجة في بلاصتك في السجل." : "Une alerte claire, deux boutons, zéro pression. Refuser ne change rien à votre place dans le registre."}</p>
+      </div></div>
+      <div className="phone" role="region" aria-label="Alerte donneur, vue mobile">
+        <div className="phoneBar"><span>9atra</span><span className="syntheticBadge">{t.synthetic}</span></div>
+        {!alert ? (
+          <div className="phoneBody">
+            <p className="phoneTitle">{lang === "ar" ? "لا تنبيه دابا" : "Aucune alerte pour le moment"}</p>
+            <p className="sub">Vous ne recevez une alerte que si un appel vérifié a besoin de votre groupe, près de chez vous, et que vous êtes éligible.</p>
+            <button className="btn red big" disabled={busy} onClick={onStartDemo}>▶ {t.launchDemo}</button>
+            <p className="meta">Puis avancez la démo jusqu'à la vague 1 et revenez ici.</p>
+          </div>
+        ) : (
+          <div className="phoneBody">
+            <p className="phoneHello">{lang === "ar" ? "السلام" : "Bonjour"} {alert.d.name}</p>
+            <p className="phoneTitle"><b>{alert.a.bloodType}</b> · {alert.a.hospital}</p>
+            <p className="sub">{alert.a.service}, {alert.a.city}. {alert.a.remaining} unité{alert.a.remaining > 1 ? "s" : ""} encore cherchée{alert.a.remaining > 1 ? "s" : ""}, {remainingLabel(alert.a)}. Appel vérifié par un coordinateur, code {alert.a.code}.</p>
+            <ul className="phoneWhy">{alert.d.why.slice(0, 3).map((w) => <li key={w}>{w}</li>)}</ul>
+            {alert.d.state === "accepted" ? (
+              <>
+                <p className="phoneOk">✓ {lang === "ar" ? "شكرا، تأكد الحضور ديالك. المركز كيتسناك." : "Merci, votre venue est confirmée. Le centre vous attend."}</p>
+                <button className="btn big" disabled={busy} onClick={() => act({ action: "reply", appealId: alert.a.id, donorId: alert.d.id, reply: "arrived" }, "donor")}>
+                  {lang === "ar" ? "وصلت للمركز" : "Je suis arrivé au centre"}</button>
+              </>
+            ) : (
+              <div className="donorButtons">
+                <button className="btn red big" disabled={busy} onClick={() => act({ action: "reply", appealId: alert.a.id, donorId: alert.d.id, reply: "accepted" }, "donor")}>{t.canGive}</button>
+                <button className="btn ghost big" disabled={busy} onClick={() => act({ action: "reply", appealId: alert.a.id, donorId: alert.d.id, reply: "declined" }, "donor")}>{t.notThisTime}</button>
+              </div>
+            )}
+            <p className="meta">L'éligibilité finale reste décidée par le centre de transfusion. Statut public: {alert.a.publicPath}</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AppealLabel({ a, onOpen, selected }) {
+  const [label, cls] = STATUS[a.status];
+  return (
+    <button className={`label ${selected ? "sel" : ""}`} aria-pressed={!!selected} onClick={() => onOpen(a.id)} aria-label={`Ouvrir l'appel ${a.code}, ${a.bloodType}, ${a.hospital}`}>
       <div className="type"><b>{a.bloodType}</b><span className="urgency">{a.urgency === "critique" ? "Critique" : a.urgency === "urgent" ? "Urgent" : "Standard"}<span className="deadline">sous {a.deadlineHours} h</span></span></div>
       <div className="body">
         <div className="row1"><span className="hosp">{a.hospital}, {a.city}</span><span className={`pill ${cls}`}>{label}</span></div>
@@ -293,6 +471,8 @@ function AppealDetail({ a, role, busy, act, back }) {
       </ol>
       {a.duplicateOf && <div className="flags dupBanner"><b>Doublon possible de {a.duplicateOf}</b><span>Même groupe et même hôpital, ou texte quasi identique. Vérifiez l'appel existant avant toute diffusion, le serveur garde celui-ci bloqué en attente.</span></div>}
       <Funnel f={a.funnel} />
+      <UnitsBar a={a} />
+      <WaveStepper a={a} />
       <div className="grid2">
         <div>
           <h2>Message d'origine</h2>
@@ -343,9 +523,14 @@ function AppealDetail({ a, role, busy, act, back }) {
           <div className="shareBox">
             <h2>Lien public et message WhatsApp</h2>
             <p className="sub">On partage le lien de statut, jamais le message transféré. Le texte change tout seul quand l'appel est couvert, clôturé ou expiré.</p>
+            <div className="shareTop">
+              <QrCode path={a.publicPath} />
+              <div>
             <div className="actions" style={{ marginTop: 0 }}>
               <a className="btn ghost small" href={a.publicPath} target="_blank" rel="noreferrer">Ouvrir {a.publicPath}</a>
               <button className="btn ghost small" onClick={() => copy(`https://9atra.vercel.app${a.publicPath}`, "link")}>{copied === "link" ? "Lien copié" : "Copier le lien public"}</button>
+            </div>
+              </div>
             </div>
             <div className="mapToggles" role="group" aria-label="Langue du message WhatsApp" style={{ marginTop: 14 }}>
               <button className={waLang === "fr" ? "on" : ""} onClick={() => setWaLang("fr")}>Français</button>
@@ -409,6 +594,7 @@ function AppealDetail({ a, role, busy, act, back }) {
             {a.status === "pending_verification" && <span className="pill amber">Mobilisation bloquée jusqu'à vérification humaine</span>}
           </div>
           {role !== "coordinator" && <p className="sub" style={{ marginTop: 12 }}>Vous êtes en rôle {role}: vérification, vagues et clôture sont réservées au coordinateur, le serveur les refuse.</p>}
+          <Exclusions a={a} />
         </div>
       </div>
     </>

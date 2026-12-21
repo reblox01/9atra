@@ -1,4 +1,5 @@
 import { store, expireAppeals, appealView } from "../../../lib/platform.mjs";
+import QrCode from "../../QrCode";
 
 export const dynamic = "force-dynamic";
 
@@ -55,6 +56,7 @@ export default async function PublicAppeal({ params }) {
           </div>
         </div>
         <p className="publicMessage">{message}</p>
+        <p className="sub" dir="rtl" lang="ar">{a.status === "mobilising" ? "نداء مؤكد من منسق إنسان. إذا كنت متوافقا وقريبا، جاوب المنسق، ما تنشرش النداء عند الجميع." : a.status === "pending_verification" ? "ما تنشرش هاد النداء دابا، المنسق كيتحقق من الحاجة عند المستشفى." : "شكرا، هاد النداء سالا. ما تبقاش تنشرو."}</p>
         <div className="units">
           {Array.from({ length: a.unitsNeeded }).map((_, i) => <span key={i} className={`drop ${i < a.funnel.donated ? "full" : ""}`} />)}
           <span>{a.confirmed}/{a.unitsNeeded} unités confirmées, {a.funnel.donated} déjà donnée{a.funnel.donated > 1 ? "s" : ""}</span>
@@ -71,6 +73,7 @@ export default async function PublicAppeal({ params }) {
           <p className="sub">Pas encore vérifié par un humain. Aucune alerte n'est partie pour cet appel.</p>
         )}
         <p className="sub">Cette page est le lien à partager, jamais le message transféré d'origine: elle montre toujours le statut réel, couvert ou expiré compris.</p>
+        <QrCode path={a.publicPath} label="QR du statut en direct, à afficher ou imprimer" />
         <p><a href="/">Ouvrir la plateforme 9atra</a></p>
       </div>
     </main>
