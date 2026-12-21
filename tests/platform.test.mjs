@@ -161,3 +161,41 @@ test("exclusions explain every non-alerted donor, wave groups preview next", asy
   assert.equal(live.waveGroups.at(-1).sent, false, "next wave previewed, not sent");
   assert.equal(live.waveGroups.at(-1).donors.length, live.nextWaveSize);
 });
+
+test("force test: covered decline reopens, terminal replies blocked, consent excluded", async () => {
+  const P = await import("../lib/platform.mjs");
+  const s = P.resetStore();
+  const checks = { hospital: true, typeUnits: true, deadline: true };
+  assert.throws(() => P.verifyAppeal(s, "a1", { hospital: "false", typeUnits: "false", deadline: "false" }, "N"), /obligatoires/);
+  P.verifyAppeal(s, "a1", checks, "N"); P.sendWave(s, "a1", "N");
+  const w = s.appeals[0].waves[0];
+  P.recordReply(s, "a1", w[0], "accepted", "N");
+  P.recordReply(s, "a1", w[1], "accepted", "N");
+  assert.equal(s.appeals[0].status, "covered");
+  P.recordReply(s, "a1", w[0], "declined", "N");
+  assert.equal(s.appeals[0].status, "mobilising", "decline after covered reopens the need");
+  assert.throws(() => P.closeAppeal(s, "a1", "N"), /couvert/);
+  P.rejectAppeal(s, "a2", "test", "N");
+  assert.throws(() => P.recordReply(s, "a2", "d5", "arrived", "N"), /plus en mobilisation/);
+  const s2 = P.resetStore(); s2.donors[0].consent = false;
+  const v = P.appealView(s2, s2.appeals[0]);
+  assert.ok(!v.ranked.some((d) => d.id === "d1"), "consent withdrawn is never ranked");
+  assert.ok(v.excluded.some((d) => d.id === "d1"));
+});
+
+test("force test: spam caps, field caps, parse variants, demo recovery", async () => {
+  const P = await import("../lib/platform.mjs");
+  const s = P.resetStore();
+  for (let i = 0; i < 56; i++) P.createAppeal(s, { bloodType: "O-", hospital: "H" + i, service: "S".repeat(500) }, "pub");
+  assert.equal(s.appeals.length, 60);
+  assert.ok(s.appeals[0].service.length <= 60);
+  assert.throws(() => P.createAppeal(s, { bloodType: "O-", hospital: "HX" }, "pub"), /Limite/);
+  assert.equal(P.parseAppealText("besoin O neg deux poches CHU Ibn Rochd").bloodType, "O-");
+  assert.equal(P.parseAppealText("besoin O neg deux poches CHU Ibn Rochd").unitsNeeded, 2);
+  assert.equal(P.parseAppealText("A positif 3 unités hôpital Mohammed V").bloodType, "A+");
+  assert.ok(P.parseAppealText("O- 2 poches CHU " + "a ".repeat(2000)).hospital.length <= 80);
+  const s3 = P.resetStore(); P.startDemo(s3); P.rejectAppeal(s3, "a1", "jury", "N");
+  P.advanceDemo(s3);
+  assert.equal(s3.appeals[0].status, "pending_verification", "demo recovers after manual interference");
+  assert.equal(s3.demo.step, 0);
+});
