@@ -3,7 +3,7 @@
 Verified blood-donation dispatch platform for Morocco. A forwarded WhatsApp appeal is
 structured, never diffused. A human coordinator verifies hospital, blood type/units
 and deadline. Only then 9atra mobilises compatible, eligible, nearby donors in waves
-of 3. When covered, the coordinator closes the appeal and sharing stops.
+sized to the remaining units and their historical response rate. When covered, the coordinator closes the appeal and sharing stops.
 
 Live: https://9atra.vercel.app
 
@@ -15,7 +15,18 @@ Live: https://9atra.vercel.app
 - Matching engine: red-cell compatibility, 56-day eligibility, ranking (exact type,
   proximity, responsiveness, preserve O- universal donors), waves of 3
 - Donor registry: add donors, pause/reactivate, eligibility computed
-- Replies recorded per donor, covered state stops new waves, closure by coordinator
+- Replies recorded per donor through alerted, accepted, arrived, donated;
+  covered state stops new waves, closure by coordinator
+- Public appeal link /a/9TR-xxxx with live status (active, covered, expired,
+  closed, rejected, in verification): share the link, never the forward
+- Auto-expiry at the deadline, enforced server-side: expired appeals cannot
+  be verified, waved or answered
+- Duplicate detection on intake (same type and hospital, or near-identical
+  text), flagged and kept blocked pending human verification
+- Verification record (who, when, phone method, hospital contact), funnel
+  counts and metrics (response, acceptance, median verification time)
+- Status-aware WhatsApp preview in French and Darija, copy-ready; why each
+  donor was picked, explained per donor
 - Audit journal: every intake, verification, wave, reply, rejection, closure
 - Mock role auth (coordinator / donor / public) enforced in API routes via header
 - Leaflet map of Casablanca (OpenStreetMap tiles): hospital pins, quartier-level
@@ -32,5 +43,5 @@ WhatsApp/SMS sending, transfusion-centre partnership, persistent database.
 
 ## Run
 
-npm test   # 13 tests: engine + platform lifecycle + geo
+npm test   # 18 tests: engine + platform lifecycle, expiry, duplicates, funnel + geo
 npm run build && npm run start
