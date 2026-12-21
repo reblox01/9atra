@@ -7,7 +7,7 @@ import QrCode from "./QrCode";
 const T = {
   fr: { dispatch:"Dispatch", appeals:"Appels", toVerify:"à vérifier", newAppeal:"Nouvel appel", donors:"Donneurs", donorSpace:"Espace donneur", audit:"Journal d'audit",
     brandSub:"Dispatch don de sang, Casablanca", synthetic:"Données synthétiques, démo FORWARD",
-    h1:(n)=> n>0?`${n} appel attend un humain.`:"Aucun appel en attente.",
+    h1:(n)=> n>1?`${n} appels attendent un humain.`:n===1?"1 appel attend un humain.":"Aucun appel en attente.",
     lede:"Rien ne circule avant vérification. Ensuite, des vagues ciblées de donneurs compatibles, dimensionnées au besoin restant, pas un groupe de 240 personnes.",
     cta:"Structurer un appel reçu", kpiActive:"Appels actifs", kpiUnits:"Unités encore cherchées", kpiDonors:"Donneurs éligibles", kpiAlerts:"Alertes envoyées",
     queue:"File de dispatch", queueSub:"Sélectionnez un appel, la carte et l'inspecteur suivent.", inspector:"Appel sélectionné", openDetail:"Ouvrir le détail",
@@ -40,7 +40,7 @@ const remainingLabel = (a) => {
   if (a.status === "expired") return "délai dépassé";
   const ms = a.expiresAt - Date.now();
   if (ms <= 0) return "délai dépassé";
-  const h = Math.floor(ms / 3600000), m = Math.round((ms % 3600000) / 60000);
+  const totalM = Math.round(ms / 60000), h = Math.floor(totalM / 60), m = totalM % 60;
   return h >= 1 ? `reste ${h} h ${String(m).padStart(2, "0")}` : `reste ${m} min`;
 };
 const Funnel = ({ f }) => (
@@ -73,9 +73,13 @@ export default function Page() {
   const t = T[lang];
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
 
+  const [loadError, setLoadError] = useState("");
   const load = useCallback(async () => {
-    const r = await fetch("/api/state", { cache: "no-store" });
-    setData(await r.json());
+    try {
+      const r = await fetch("/api/state", { cache: "no-store" });
+      if (!r.ok) throw new Error("state " + r.status);
+      setData(await r.json()); setLoadError("");
+    } catch { setLoadError("Impossible de charger le dispatch. Vérifiez la connexion, puis réessayez."); }
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -91,7 +95,8 @@ export default function Page() {
       if (!r.ok) { setError(j.error || "Action refusée"); return null; }
       setData(j);
       return j;
-    } finally { setBusy(false); }
+    } catch { setError("Connexion perdue, action non envoyée. Réessayez."); return null; }
+    finally { setBusy(false); }
   };
 
   const selected = useMemo(
@@ -118,7 +123,9 @@ export default function Page() {
         <div className="skel skelTitle" />
         <div className="kpis">{[0,1,2,3].map((i) => <div className="kpi" key={i}><div className="skel skelKpi" /></div>)}</div>
         <div className="skel skelLabel" /><div className="skel skelLabel" />
-        <p className="sub">Chargement du dispatch en direct…</p>
+        {loadError
+          ? <><div className="error" role="alert">{loadError}</div><button className="btn red" onClick={load}>Réessayer</button></>
+          : <p className="sub">Chargement du dispatch en direct…</p>}
       </section>
     </main>
   );
@@ -129,24 +136,28 @@ export default function Page() {
   const sel = data.appeals.find((a) => a.id === selectedId) || active[0] || selected;
   const missionList = sel && !active.some((a) => a.id === sel.id) ? [sel, ...active] : active;
   const selectAppeal = useCallback((id) => setSelectedId(id), []);
-  const startDemo = async () => { setRole("coordinator"); const j = await act({ action: "demoStart" }, "coordinator"); if (j) { setSelectedId("a1"); setView("dispatch"); } };
-  const nextDemo = async () => { const j = await act({ action: "demoNext" }, "coordinator"); if (j) { setSelectedId("a1"); setView("dispatch"); } };
+  const startDemo = async () => { const j = await act({ action: "demoStart" }); if (j) { setSelectedId("a1"); setView("dispatch"); } };
+  const nextDemo = async () => { const j = await act({ action: "demoNext" }); if (j) { setSelectedId("a1"); setView("dispatch"); } };
 
   return (
     <main className="shell" dir={lang === "ar" ? "rtl" : "ltr"} lang={lang}>
       <aside className="side">
         <div className="brand">
           <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path fill="#b3122e" d="M12 1.8C12 1.8 4.6 10.4 4.6 15.2a7.4 7.4 0 0 0 14.8 0C19.4 10.4 12 1.8 12 1.8Z" /></svg>
-          <div><b>9atra</b><span>Dispatch don de sang, Casablanca</span></div>
+          <div><b>9atra</b><span>{t.brandSub}</span></div>
         </div>
-        <span className="syntheticBadge">Données synthétiques, démo FORWARD</span>
+        <span className="syntheticBadge">{t.synthetic}</span>
+        <div className="langToggle" role="group" aria-label="Langue / اللغة">
+          <button className={lang === "fr" ? "on" : ""} aria-pressed={lang === "fr"} onClick={() => setLang("fr")}>FR</button>
+          <button className={lang === "ar" ? "on" : ""} aria-pressed={lang === "ar"} onClick={() => setLang("ar")}>العربية</button>
+        </div>
         <nav className="nav" aria-label="Plateforme">
-          <button className={view === "dispatch" ? "on" : ""} onClick={() => setView("dispatch")}>{t.dispatch}</button>
-          <button className={view === "appeals" ? "on" : ""} onClick={() => setView("appeals")}>{t.appeals} {s.pendingVerification > 0 && <span className="count">{s.pendingVerification} {t.toVerify}</span>}</button>
-          <button className={view === "new" ? "on" : ""} onClick={() => setView("new")}>{t.newAppeal}</button>
-          <button className={view === "donors" ? "on" : ""} onClick={() => setView("donors")}>{t.donors}</button>
-          <button className={view === "donor" ? "on" : ""} onClick={() => { setRole("donor"); setView("donor"); }}>{t.donorSpace}</button>
-          <button className={view === "audit" ? "on" : ""} onClick={() => setView("audit")}>{t.audit}</button>
+          <button aria-current={view === "dispatch" ? "page" : undefined} className={view === "dispatch" ? "on" : ""} onClick={() => setView("dispatch")}>{t.dispatch}</button>
+          <button aria-current={view === "appeals" ? "page" : undefined} className={view === "appeals" ? "on" : ""} onClick={() => setView("appeals")}>{t.appeals} {s.pendingVerification > 0 && <span className="count">{s.pendingVerification} {t.toVerify}</span>}</button>
+          <button aria-current={view === "new" ? "page" : undefined} className={view === "new" ? "on" : ""} onClick={() => setView("new")}>{t.newAppeal}</button>
+          <button aria-current={view === "donors" ? "page" : undefined} className={view === "donors" ? "on" : ""} onClick={() => setView("donors")}>{t.donors}</button>
+          <button aria-current={view === "donor" ? "page" : undefined} className={view === "donor" ? "on" : ""} onClick={() => { setRole("donor"); setView("donor"); }}>{t.donorSpace}</button>
+          <button aria-current={view === "audit" ? "page" : undefined} className={view === "audit" ? "on" : ""} onClick={() => setView("audit")}>{t.audit}</button>
         </nav>
         <div className="role">
           <label htmlFor="role">Connecté en tant que (démo)</label>
@@ -157,9 +168,9 @@ export default function Page() {
           </select>
         </div>
         <div className="sideFoot">
-          <button className="btn red demoLaunch" disabled={busy} onClick={startDemo}>▶ {t.launchDemo}</button>
-          <button className="btn ghost small" disabled={busy} onClick={() => act({ action: "reset" }, "coordinator")}>Réinitialiser les données synthétiques</button>
-          <p className="foot">Aucune alerte réelle n'est envoyée. L'éligibilité finale reste décidée par le centre de transfusion.</p>
+          <button className="btn red demoLaunch" disabled={busy || role !== "coordinator"} title={role !== "coordinator" ? "Réservé au rôle coordinateur" : undefined} onClick={startDemo}>▶ {t.launchDemo}</button>
+          <button className="btn ghost small" disabled={busy || role !== "coordinator"} onClick={() => act({ action: "reset" })}>Réinitialiser les données synthétiques</button>
+          <p className="foot">Rôle de simulation, pas une authentification. Aucune alerte réelle n'est envoyée. L'éligibilité finale reste décidée par le centre de transfusion.</p>
         </div>
       </aside>
 
@@ -199,7 +210,7 @@ export default function Page() {
                 {data.audit.slice(0, 4).map((e) => <li key={e.id}><b>{ago(e.at)}</b><span>{e.detail}</span></li>)}
               </ul>
             </div>
-            <DemoBar demo={data.demo} t={t} lang={lang} busy={busy} onStart={startDemo} onNext={nextDemo} />
+            <DemoBar demo={data.demo} t={t} lang={lang} role={role} busy={busy} onStart={startDemo} onNext={nextDemo} />
             <div className="mission">
               <div className="pane queuePane">
                 <h2>{t.queue}</h2>
@@ -210,7 +221,7 @@ export default function Page() {
               <div className="pane mapPane">
                 <MapPanel appeals={missionList} donors={data.donors} selected={sel} onOpen={selectAppeal} />
               </div>
-              {sel && <Inspector a={sel} t={t} busy={busy} act={act} onOpen={openAppeal} />}
+              {sel && <Inspector a={sel} t={t} role={role} busy={busy} act={act} onOpen={openAppeal} />}
             </div>
             <div className="belowMission">
               <div className="panel">
@@ -234,7 +245,7 @@ export default function Page() {
                   </ul>
                 </div>
                 <div className="actions panelFoot">
-                  <button className="btn ghost small" disabled={busy} onClick={() => act({ action: "reset" }, "coordinator")}>Réinitialiser la démo</button>
+                  <button className="btn ghost small" disabled={busy || role !== "coordinator"} onClick={() => act({ action: "reset" })}>Réinitialiser la démo</button>
                 </div>
               </div>
             </div>
@@ -253,12 +264,12 @@ export default function Page() {
             <div className="topbar"><div><h1>Appels</h1><p className="lede">Chaque appel suit le même chemin: structuré, vérifié par un humain, mobilisé en vagues, clôturé.</p></div></div>
             <div className="filters">
               {[["active", "Actifs"], ["pending_verification", "À vérifier"], ["closed", "Clôturés"], ["expired", "Expirés"], ["rejected", "Rejetés"], ["all", "Tous"]].map(([k, label]) => (
-                <button key={k} className={filter === k ? "on" : ""} onClick={() => setFilter(k)}>{label}</button>
+                <button key={k} aria-pressed={filter === k} className={filter === k ? "on" : ""} onClick={() => setFilter(k)}>{label}</button>
               ))}
             </div>
-            {data.appeals
-              .filter((a) => filter === "all" ? true : filter === "active" ? ["pending_verification", "mobilising", "covered"].includes(a.status) : a.status === filter)
-              .map((a) => <AppealLabel key={a.id} a={a} onOpen={openAppeal} />)}
+            {(() => { const list = data.appeals.filter((a) => filter === "all" ? true : filter === "active" ? ["pending_verification", "mobilising", "covered"].includes(a.status) : a.status === filter);
+              return list.length ? list.map((a) => <AppealLabel key={a.id} a={a} onOpen={openAppeal} />)
+                : <div className="empty">Aucun appel dans cette catégorie.</div>; })()}
           </>
         )}
 
@@ -269,7 +280,7 @@ export default function Page() {
         {view === "new" && <NewAppeal act={act} busy={busy} done={(j) => { if (j) { setSelectedId(j.appeals[0].id); setView("appeal"); } }} />}
 
         {view === "donors" && <Donors data={data} act={act} busy={busy} />}
-        {view === "donor" && <DonorMobile data={data} t={t} lang={lang} act={act} busy={busy} onStartDemo={startDemo} />}
+        {view === "donor" && <DonorMobile data={data} t={t} lang={lang} role={role} act={act} busy={busy} onStartDemo={startDemo} setRole={setRole} />}
         {view === "audit" && (
           <>
             <div className="topbar"><div><h1>Journal d'audit</h1><p className="lede">Chaque décision humaine, chaque vague, chaque réponse. Rien sans trace.</p></div></div>
@@ -336,11 +347,11 @@ function Exclusions({ a, compact }) {
   );
 }
 
-function DemoBar({ demo, t, lang, busy, onStart, onNext }) {
+function DemoBar({ demo, t, lang, role, busy, onStart, onNext }) {
   if (!demo) return (
     <div className="demoBar">
       <div><b>Scénario de pitch, déterministe</b><span>Même appel O-, mêmes donneurs, même issue à chaque lancement. Zéro improvisation devant le jury.</span></div>
-      <button className="btn red" disabled={busy} onClick={onStart}>▶ {t.launchDemo}</button>
+      <button className="btn red" disabled={busy || role !== "coordinator"} onClick={onStart}>▶ {t.launchDemo}</button>
     </div>
   );
   const step = demo.steps[demo.step];
@@ -352,13 +363,13 @@ function DemoBar({ demo, t, lang, busy, onStart, onNext }) {
         <div className="demoTrack">{demo.steps.slice(1).map((_, i) => <span key={i} className={i < demo.step ? "on" : ""} />)}</div>
       </div>
       {demo.completed
-        ? <><span className="pill green">{t.demoDone}</span><button className="btn ghost small" disabled={busy} onClick={onStart}>{t.restartDemo}</button></>
-        : <button className="btn red" disabled={busy} onClick={onNext}>{t.nextStep} →</button>}
+        ? <><span className="pill green">{t.demoDone}</span><button className="btn ghost small" disabled={busy || role !== "coordinator"} onClick={onStart}>{t.restartDemo}</button></>
+        : <button className="btn red" disabled={busy || role !== "coordinator"} onClick={onNext}>{t.nextStep} →</button>}
     </div>
   );
 }
 
-function Inspector({ a, t, busy, act, onOpen }) {
+function Inspector({ a, t, role, busy, act, onOpen }) {
   const [label, cls] = STATUS[a.status];
   return (
     <div className="pane inspector">
@@ -369,19 +380,20 @@ function Inspector({ a, t, busy, act, onOpen }) {
       <WaveStepper a={a} />
       <div className="actions">
         {a.status === "mobilising" && a.nextWaveSize > 0 && (
-          <button className="btn red" disabled={busy} onClick={() => act({ action: "wave", appealId: a.id }, "coordinator")}>
+          <button className="btn red" disabled={busy || role !== "coordinator"} onClick={() => act({ action: "wave", appealId: a.id })}>
             Envoyer la vague {a.wavesSent + 1} ({a.nextWaveSize})</button>)}
         {a.status === "covered" && (
-          <button className="btn red" disabled={busy} onClick={() => act({ action: "close", appealId: a.id }, "coordinator")}>Clôturer, arrêter les partages</button>)}
+          <button className="btn red" disabled={busy || role !== "coordinator"} onClick={() => act({ action: "close", appealId: a.id })}>Clôturer, arrêter les partages</button>)}
         <button className="btn ghost" onClick={() => onOpen(a.id)}>{t.openDetail}</button>
       </div>
+      {role !== "coordinator" && <p className="sub">Rôle {role}: vagues et clôture réservées au coordinateur.</p>}
       <Exclusions a={a} compact />
       <QrCode path={a.publicPath} size={112} />
     </div>
   );
 }
 
-function DonorMobile({ data, t, lang, act, busy, onStartDemo }) {
+function DonorMobile({ data, t, lang, role, act, busy, onStartDemo, setRole }) {
   const alert = data.appeals
     .filter((a) => ["mobilising", "covered"].includes(a.status))
     .flatMap((a) => a.ranked.filter((d) => ["notified", "no_reply", "accepted"].includes(d.state)).map((d) => ({ a, d })))[0];
@@ -397,7 +409,9 @@ function DonorMobile({ data, t, lang, act, busy, onStartDemo }) {
           <div className="phoneBody">
             <p className="phoneTitle">{lang === "ar" ? "لا تنبيه دابا" : "Aucune alerte pour le moment"}</p>
             <p className="sub">Vous ne recevez une alerte que si un appel vérifié a besoin de votre groupe, près de chez vous, et que vous êtes éligible.</p>
-            <button className="btn red big" disabled={busy} onClick={onStartDemo}>▶ {t.launchDemo}</button>
+            {role === "coordinator"
+              ? <button className="btn red big" disabled={busy} onClick={onStartDemo}>▶ {t.launchDemo}</button>
+              : <button className="btn red big" onClick={() => setRole("coordinator")}>Passer en rôle coordinateur pour lancer la démo</button>}
             <p className="meta">Puis avancez la démo jusqu'à la vague 1 et revenez ici.</p>
           </div>
         ) : (
@@ -450,7 +464,7 @@ function AppealDetail({ a, role, busy, act, back }) {
   const [copied, setCopied] = useState("");
   const copy = async (text, key) => {
     try { await navigator.clipboard.writeText(text); setCopied(key); }
-    catch { setCopied(""); }
+    catch { setCopied("fail"); }
   };
   useEffect(() => { setChecks({ hospital: false, typeUnits: false, deadline: false }); setReason(""); }, [a.id]);
   const [label, cls] = STATUS[a.status];
@@ -502,7 +516,7 @@ function AppealDetail({ a, role, busy, act, back }) {
               </div>
               <form onSubmit={(e) => { e.preventDefault(); act({ action: "reject", appealId: a.id, reason }); }} style={{ marginTop: 22 }}>
                 <div className="field"><label htmlFor="reason">Rejeter cet appel (périmé, faux, doublon)</label>
-                  <input id="reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Motif, visible dans le journal" /></div>
+                  <input id="reason" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Motif, visible dans le journal" /></div>
                 <button className="btn ghost small" disabled={busy}>Rejeter sans diffuser</button>
               </form>
             </>
@@ -528,7 +542,7 @@ function AppealDetail({ a, role, busy, act, back }) {
               <div>
             <div className="actions" style={{ marginTop: 0 }}>
               <a className="btn ghost small" href={a.publicPath} target="_blank" rel="noreferrer">Ouvrir {a.publicPath}</a>
-              <button className="btn ghost small" onClick={() => copy(`https://9atra.vercel.app${a.publicPath}`, "link")}>{copied === "link" ? "Lien copié" : "Copier le lien public"}</button>
+              <button className="btn ghost small" onClick={() => copy(`https://9atra.vercel.app${a.publicPath}`, "link")}>{copied === "link" ? "Lien copié" : copied === "fail" ? "Copie bloquée, sélectionnez le lien" : "Copier le lien public"}</button>
             </div>
               </div>
             </div>
@@ -538,7 +552,7 @@ function AppealDetail({ a, role, busy, act, back }) {
             </div>
             <div className="waBubble" aria-label="Aperçu du message WhatsApp">{a.whatsapp[waLang]}</div>
             <div className="actions">
-              <button className="btn small" onClick={() => copy(a.whatsapp[waLang], "wa")}>{copied === "wa" ? "Message copié" : "Copier le message"}</button>
+              <button className="btn small" onClick={() => copy(a.whatsapp[waLang], "wa")}>{copied === "wa" ? "Message copié" : copied === "fail" ? "Copie bloquée par le navigateur" : "Copier le message"}</button>
               {!a.shareable && <span className="pill amber">Non diffusable dans ce statut</span>}
             </div>
           </div>
@@ -605,9 +619,15 @@ function NewAppeal({ act, busy, done }) {
   const [raw, setRaw] = useState("");
   const [parsed, setParsed] = useState(null);
   const [form, setForm] = useState({ bloodType: "O-", unitsNeeded: 2, hospital: "", service: "", urgency: "urgent", deadlineHours: 12, source: "WhatsApp transféré" });
+  const [parseError, setParseError] = useState("");
   const parse = async () => {
-    const r = await fetch("/api/parse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: raw }) });
-    const p = await r.json();
+    setParseError("");
+    let p;
+    try {
+      const r = await fetch("/api/parse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: raw }) });
+      p = await r.json();
+      if (!r.ok) { setParseError(p.error || "Structuration refusée"); return; }
+    } catch { setParseError("Connexion perdue, structuration non envoyée."); return; }
     setParsed(p);
     setForm((f) => ({ ...f, bloodType: p.bloodType || f.bloodType, unitsNeeded: p.unitsNeeded || f.unitsNeeded, hospital: p.hospital || f.hospital }));
   };
@@ -622,11 +642,12 @@ function NewAppeal({ act, busy, done }) {
       <div className="grid2">
         <form onSubmit={submit}>
           <div className="field"><label htmlFor="raw">Message reçu (WhatsApp, SMS, appel noté)</label>
-            <textarea id="raw" value={raw} onChange={(e) => setRaw(e.target.value)} placeholder="Urgent svp, on cherche du sang O- au CHU Ibn Rochd, 2 poches aujourd'hui, partagez…" /></div>
+            <textarea id="raw" maxLength={2000} value={raw} onChange={(e) => setRaw(e.target.value)} placeholder="Urgent svp, on cherche du sang O- au CHU Ibn Rochd, 2 poches aujourd'hui, partagez…" /></div>
           <div className="actions" style={{ marginTop: 0, marginBottom: 20 }}>
             <button type="button" className="btn ghost small" onClick={parse} disabled={!raw.trim()}>Structurer le message</button>
             {parsed && <span className="meta">Groupe {parsed.bloodType || "?"}, {parsed.unitsNeeded || "?"} unités, {parsed.hospital || "hôpital ?"}</span>}
           </div>
+          {parseError && <div className="error" role="alert">{parseError}</div>}
           {parsed?.flags?.length > 0 && <div className="flags"><b>À vérifier par le coordinateur</b><ul style={{ margin: 0, paddingLeft: 18 }}>{parsed.flags.map((f) => <li key={f}>{f}</li>)}</ul></div>}
           {parsed?.duplicates?.length > 0 && <div className="flags dupBanner"><b>Doublon possible détecté</b><ul style={{ margin: 0, paddingLeft: 18 }}>{parsed.duplicates.map((d) => <li key={d.id}>{d.reasons.join(", ")} ({d.hospital}, statut {d.status}). Créez seulement si c'est un besoin distinct, il restera bloqué en vérification.</li>)}</ul></div>}
           <div className="frow">
@@ -637,9 +658,9 @@ function NewAppeal({ act, busy, done }) {
           </div>
           <div className="frow">
             <div className="field"><label htmlFor="hosp">Hôpital</label>
-              <input id="hosp" required value={form.hospital} onChange={(e) => setForm({ ...form, hospital: e.target.value })} placeholder="CHU Ibn Rochd" /></div>
+              <input id="hosp" required maxLength={80} value={form.hospital} onChange={(e) => setForm({ ...form, hospital: e.target.value })} placeholder="CHU Ibn Rochd" /></div>
             <div className="field"><label htmlFor="svc">Service</label>
-              <input id="svc" value={form.service} onChange={(e) => setForm({ ...form, service: e.target.value })} placeholder="Réanimation" /></div>
+              <input id="svc" maxLength={60} value={form.service} onChange={(e) => setForm({ ...form, service: e.target.value })} placeholder="Réanimation" /></div>
           </div>
           <div className="frow">
             <div className="field"><label htmlFor="urg">Urgence</label>
@@ -698,11 +719,11 @@ function Donors({ data, act, busy }) {
         <form className="panel" onSubmit={submit}>
           <h2>Inscrire un donneur</h2>
           <p className="sub">Consentement explicite requis. En production, vérification du groupe par carte de donneur.</p>
-          <div className="field"><label htmlFor="dn">Nom</label><input id="dn" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Prénom N." /></div>
+          <div className="field"><label htmlFor="dn">Nom</label><input id="dn" required maxLength={40} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Prénom N." /></div>
           <div className="frow">
             <div className="field"><label htmlFor="dbt">Groupe</label>
               <select id="dbt" value={form.bloodType} onChange={(e) => setForm({ ...form, bloodType: e.target.value })}>{BLOOD.map((t) => <option key={t}>{t}</option>)}</select></div>
-            <div className="field"><label htmlFor="darea">Quartier</label><input id="darea" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} placeholder="Maârif" /></div>
+            <div className="field"><label htmlFor="darea">Quartier</label><input id="darea" maxLength={40} value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} placeholder="Maârif" /></div>
           </div>
           <div className="frow">
             <div className="field"><label htmlFor="ddist">Distance (km)</label><input id="ddist" type="number" min="0" step="0.1" value={form.distanceKm} onChange={(e) => setForm({ ...form, distanceKm: e.target.value })} /></div>

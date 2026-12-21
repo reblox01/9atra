@@ -28,7 +28,8 @@ Live: https://9atra.vercel.app
 - Status-aware WhatsApp preview in French and Darija, copy-ready; why each
   donor was picked, explained per donor
 - Audit journal: every intake, verification, wave, reply, rejection, closure
-- Mock role auth (coordinator / donor / public) enforced in API routes via header
+- Mock role simulation (coordinator / donor / public) enforced in API routes via header; not authentication, production needs real accounts
+- Abuse guard: rate limits, body/field caps, demo registry caps, security headers (CSP, frame denial)
 - Leaflet map of Casablanca (OpenStreetMap tiles): hospital pins, quartier-level
   donor points (never exact addresses), 3/6 km radius rings, animated wave routes
 - Live pulse strip from the audit journal, appeal progress stepper, real donation
@@ -51,5 +52,5 @@ WhatsApp/SMS sending, transfusion-centre partnership, persistent database.
 
 ## Run
 
-npm test   # 20 tests: engine + platform lifecycle, expiry, duplicates, funnel + geo
+npm test   # 22 tests: engine + platform lifecycle, expiry, duplicates, funnel + geo
 npm run build && npm run start

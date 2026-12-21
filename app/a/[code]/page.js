@@ -1,5 +1,6 @@
 import { store, expireAppeals, appealView } from "../../../lib/platform.mjs";
 import QrCode from "../../QrCode";
+import { notFound } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
@@ -22,18 +23,7 @@ export default async function PublicAppeal({ params }) {
   const s = store();
   expireAppeals(s);
   const found = s.appeals.find((a) => a.code.toLowerCase() === String(code).toLowerCase());
-  if (!found) {
-    return (
-      <main className="publicShell">
-        <div className="publicCard">
-          <span className="syntheticBadge">Données synthétiques, démo</span>
-          <h1>Appel {code} introuvable</h1>
-          <p className="lede">Ce code ne correspond à aucun appel 9atra. Ne partagez pas de message sans lien vérifiable.</p>
-          <p><a href="/">Retour à la plateforme 9atra</a></p>
-        </div>
-      </main>
-    );
-  }
+  if (!found) notFound();
   const a = appealView(s, found);
   const [label, cls, message] = PUBLIC[a.status];
   const expiry = new Date(a.expiresAt).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

@@ -84,7 +84,7 @@ export default function MapPanel({ appeals, donors, selected, onOpen }) {
           iconSize: [52, 30], iconAnchor: [26, 15],
         });
         const m = L.marker([a.lat, a.lng], { icon, zIndexOffset: 500 }).addTo(group)
-          .bindPopup(`<b>${esc(a.hospital)}</b><br>${esc(a.bloodType)}, ${a.confirmed}/${a.unitsNeeded} unités, ${esc(a.service)}<br><button class="map-open" data-id="${a.id}">Ouvrir l'appel ${esc(a.code)}</button>`);
+          .bindPopup(`<b>${esc(a.hospital)}</b><br>${esc(a.bloodType)}, ${a.confirmed}/${a.unitsNeeded} unités, ${esc(a.service)}<br><button type="button" class="map-open" data-id="${a.id}">Ouvrir l'appel ${esc(a.code)}</button>`);
         m.on("popupopen", (e) => {
           const btn = e.popup.getElement()?.querySelector(".map-open");
           if (btn) btn.onclick = () => onOpen(a.id);
@@ -106,11 +106,11 @@ export default function MapPanel({ appeals, donors, selected, onOpen }) {
           <p className="sub">Hôpitaux et donneurs par quartier, jamais une adresse exacte. Les traits montrent les vagues vers l'appel sélectionné.</p>
         </div>
         <div className="mapToggles" role="group" aria-label="Couches de la carte">
-          <button className={showDonors ? "on" : ""} onClick={() => setShowDonors(!showDonors)}>Donneurs</button>
-          <button className={showRoutes ? "on" : ""} onClick={() => setShowRoutes(!showRoutes)}>Vagues</button>
+          <button aria-pressed={showDonors} className={showDonors ? "on" : ""} onClick={() => setShowDonors(!showDonors)}>Donneurs</button>
+          <button aria-pressed={showRoutes} className={showRoutes ? "on" : ""} onClick={() => setShowRoutes(!showRoutes)}>Vagues</button>
         </div>
       </div>
-      <div ref={host} className="map" role="application" aria-label="Carte Leaflet des hôpitaux et donneurs de Casablanca" />
+      <div ref={host} className="map" role="region" aria-label="Carte Leaflet des hôpitaux et donneurs de Casablanca" />
       <div className="mapLegend">
         <span><i className="lg hosp" /> Hôpital, appel actif</span>
         <span><i className="lg donor" /> Donneur éligible</span>
