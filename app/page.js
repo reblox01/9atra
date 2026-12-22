@@ -5,18 +5,18 @@ const MapPanel = dynamic(() => import("./MapPanel"), { ssr: false, loading: () =
 import QrCode from "./QrCode";
 import Tour from "./components/Tour.jsx";
 import AuthModal from "./components/AuthModal.jsx";
-import { NumberTicker, Marquee, ShimmerButton, SpotlightCard } from "./components/magic.jsx";
+import { NumberTicker, ShimmerButton, SpotlightCard } from "./components/magic.jsx";
 import { Avatar, Badge } from "./components/ui.jsx";
 
 const T = {
-  fr: { dispatch:"Dispatch", appeals:"Appels", toVerify:"à vérifier", newAppeal:"Nouvel appel", donors:"Donneurs", donorSpace:"Espace donneur", audit:"Journal d'audit",
-    brandSub:"Dispatch don de sang, Casablanca", synthetic:"Données synthétiques, démo FORWARD",
-    h1:(n)=> n>1?`${n} appels attendent un humain.`:n===1?"1 appel attend un humain.":"Aucun appel en attente.",
-    lede:"Rien ne circule avant vérification. Ensuite, des vagues ciblées de donneurs compatibles, dimensionnées au besoin restant, pas un groupe de 240 personnes.",
-    cta:"Structurer un appel reçu", kpiActive:"Appels actifs", kpiUnits:"Unités encore cherchées", kpiDonors:"Donneurs éligibles", kpiAlerts:"Alertes envoyées",
-    queue:"File de dispatch", queueSub:"Sélectionnez un appel, la carte et l'inspecteur suivent.", inspector:"Appel sélectionné", openDetail:"Ouvrir le détail",
-    launchDemo:"Lancer démo", nextStep:"Étape suivante", restartDemo:"Recommencer la démo", demoDone:"Démo terminée, appel clôturé.",
-    excluded:"Non alertés, et pourquoi", canGive:"Je peux donner", notThisTime:"Pas cette fois" },
+  fr: { dispatch:"Accueil", appeals:"Besoins", toVerify:"à vérifier", newAppeal:"Nouveau besoin", donors:"Donneurs", donorSpace:"Mon espace", audit:"Historique",
+    brandSub:"Aide au don de sang · Casablanca", synthetic:"Mode démo (données d'essai)",
+    h1:(n)=> n>1?`${n} demandes attendent une vérification.`:n===1?"1 demande attend une vérification.":"Aucune demande en attente.",
+    lede:"On vérifie d'abord l'hôpital. Ensuite, on prévient seulement les donneurs compatibles et proches.",
+    cta:"Ajouter un besoin de sang", kpiActive:"Besoins en cours", kpiUnits:"Poches cherchées", kpiDonors:"Donneurs prêts", kpiAlerts:"Personnes prévenues",
+    queue:"Besoins en cours", queueSub:"Touchez une carte pour voir les détails et la carte.", inspector:"Détail du besoin", openDetail:"Voir tout",
+    launchDemo:"Lancer la démo", nextStep:"Étape suivante", restartDemo:"Recommencer", demoDone:"Démo terminée, besoin fermé.",
+    excluded:"Personnes non prévenues", canGive:"Oui, je peux donner", notThisTime:"Pas cette fois" },
   ar: { dispatch:"لوحة التحكم", appeals:"النداءات", toVerify:"للتحقق", newAppeal:"نداء جديد", donors:"المتبرعون", donorSpace:"فضاء المتبرع", audit:"سجل التدقيق",
     brandSub:"تنسيق التبرع بالدم، الدار البيضاء", synthetic:"بيانات تجريبية، عرض FORWARD",
     h1:(n)=> n>0?`${n} نداء كيتسنى إنسان يتحقق منو.`:"لا نداء في الانتظار.",
@@ -66,8 +66,11 @@ const initials = (n) => n.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpp
 
 export default function Page() {
   const [data, setData] = useState(null);
+  const [aiData, setAiData] = useState(null);
   const [view, setView] = useState("dispatch");
+  const [pendingView, setPendingView] = useState(null);
   const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
   const [demoAccounts, setDemoAccounts] = useState([]);
   const [authOpen, setAuthOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
@@ -79,8 +82,45 @@ export default function Page() {
   const [filter, setFilter] = useState("active");
   const [now, setNow] = useState(Date.now());
   const [lang, setLang] = useState("fr");
+  const [darkMode, setDarkMode] = useState(false);
+  const [voiceMode, setVoiceMode] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceNote, setVoiceNote] = useState("");
   const t = T[lang];
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("9atra-theme") === "dark") setDarkMode(true);
+      if (localStorage.getItem("9atra-a11y") === "1") setVoiceMode(true);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = darkMode ? "dark" : "light";
+    try { localStorage.setItem("9atra-theme", darkMode ? "dark" : "light"); } catch {}
+  }, [darkMode]);
+  useEffect(() => {
+    document.documentElement.dataset.a11y = voiceMode ? "true" : "false";
+    try { localStorage.setItem("9atra-a11y", voiceMode ? "1" : "0"); } catch {}
+  }, [voiceMode]);
+
+  const speak = useCallback((text) => {
+    if (!text) return;
+    setVoiceNote(text);
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = lang === "ar" ? "ar-MA" : "fr-FR";
+      u.rate = 1.0;
+      window.speechSynthesis.speak(u);
+    } catch {}
+  }, [lang]);
+
+  const stopSpeaking = useCallback(() => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  }, []);
 
   const [loadError, setLoadError] = useState("");
   const load = useCallback(async () => {
@@ -92,11 +132,21 @@ export default function Page() {
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    fetch("/api/auth").then((r) => r.json()).then((j) => { setUser(j.user); setDemoAccounts(j.demoAccounts || []); }).catch(() => {});
-    if (!localStorage.getItem("9atra-tour-seen")) setTourOpen(true);
+    fetch("/api/ai", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((j) => { if (j) setAiData(j); }).catch(() => {});
+  }, [data?.appeals?.length, data?.donors?.length]);
+  useEffect(() => {
+    fetch("/api/auth").then((r) => r.json()).then((j) => { setUser(j.user); setDemoAccounts(j.demoAccounts || []); setAuthReady(true); }).catch(() => setAuthReady(true));
   }, []);
   const closeTour = () => { setTourOpen(false); try { localStorage.setItem("9atra-tour-seen", "1"); } catch {} };
-  const navTo = (v) => { setView(v); setMenuOpen(false); };
+  const navTo = (v) => {
+    setMenuOpen(false);
+    if (v !== "dispatch" && !user) {
+      setPendingView(v);
+      setAuthOpen(true);
+      return;
+    }
+    setView(v);
+  };
   useEffect(() => {
     const open = () => setMenuOpen(true);
     window.addEventListener("9atra:open-menu", open);
@@ -162,6 +212,22 @@ export default function Page() {
         </div>
       </aside>
       <section className="sheet">
+        <div className="srOnly" aria-live="polite">{voiceNote}</div>
+        {voiceMode && (
+          <div className="voiceBar" role="region" aria-label="Assistant vocal IA pour malvoyants">
+            <div>
+              <b>🔊 Assistant Vocal IA (Mode Malvoyant)</b>
+              <small>Lecture vocale du dispatch, des prévisions IA et navigation mains libres.</small>
+            </div>
+            <div className="voiceBtns">
+              <button type="button" className="btn red small" onClick={readAiSummary}>▶ Lire le résumé IA</button>
+              <button type="button" className="btn small" onClick={listenVoice} disabled={listening}>
+                {listening ? "🎙️ Écoute…" : "🎤 Commande vocale"}
+              </button>
+              <button type="button" className="btn ghost small" onClick={stopSpeaking}>⏹ Stop</button>
+            </div>
+          </div>
+        )}
         <p className="pitchLine">Un appel vérifié par un humain. Des donneurs ciblés en vagues. Zéro diffusion inutile.</p>
         <div className="skel skelTitle" />
         <div className="kpis" data-tour="kpis">{[0,1,2,3].map((i) => <div className="kpi" key={i}><div className="skel skelKpi" /></div>)}</div>
@@ -175,11 +241,56 @@ export default function Page() {
   const s = data.stats;
   const active = data.appeals.filter((a) => ["pending_verification", "mobilising", "covered"].includes(a.status));
 
-  const openAppeal = (id) => { setSelectedId(id); setView("appeal"); };
+  const openAppeal = (id) => {
+    setSelectedId(id);
+    if (!user) {
+      setPendingView("appeal");
+      setAuthOpen(true);
+      return;
+    }
+    setView("appeal");
+  };
   const sel = data.appeals.find((a) => a.id === selectedId) || active[0] || selected;
   const missionList = sel && !active.some((a) => a.id === sel.id) ? [sel, ...active] : active;
   const startDemo = async () => { const j = await act({ action: "demoStart" }); if (j) { setSelectedId("a1"); setView("dispatch"); } };
   const nextDemo = async () => { const j = await act({ action: "demoNext" }); if (j) { setSelectedId("a1"); setView("dispatch"); } };
+
+  const readAiSummary = () => {
+    const critical = (aiData?.forecasts || []).filter((f) => f.risk === "critique").map((f) => f.bloodType).join(", ");
+    const selText = sel
+      ? `Appel sélectionné : ${sel.bloodType} à ${sel.hospital}, ${sel.remaining} unités restantes, statut ${STATUS[sel.status]?.[0] || sel.status}.`
+      : "Aucun appel sélectionné.";
+    const summary = lang === "ar"
+      ? `مرحبا في قطرة. كاين ${s.activeAppeals} نداءات نشطة و ${s.pendingVerification} للتحقق، و ${s.unitsStillNeeded} وحدات مطلوبة.`
+      : `9atra Dispatch. ${s.activeAppeals} appels actifs, dont ${s.pendingVerification} à vérifier, pour ${s.unitsStillNeeded} unités encore cherchées et ${s.eligibleDonors} donneurs éligibles. ${selText} ${critical ? `Alerte IA pénurie critique sur les groupes : ${critical}.` : ""}`;
+    speak(summary);
+  };
+
+  const listenVoice = () => {
+    const SR = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!SR) {
+      speak(lang === "ar" ? "المتصفح لا يدعم الأوامر الصوتية." : "La reconnaissance vocale n'est pas supportée sur ce navigateur.");
+      return;
+    }
+    const rec = new SR();
+    rec.lang = lang === "ar" ? "ar-MA" : "fr-FR";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    setListening(true);
+    rec.onresult = (ev) => {
+      const cmd = (ev.results[0]?.[0]?.transcript || "").toLowerCase();
+      if (cmd.includes("nouvel") || cmd.includes("appel")) { setView("new"); speak("Ouverture de Nouvel appel."); }
+      else if (cmd.includes("donneur")) { setView("donors"); speak("Ouverture du registre des donneurs."); }
+      else if (cmd.includes("journal") || cmd.includes("audit")) { setView("audit"); speak("Ouverture du journal d'audit."); }
+      else if (cmd.includes("sombre") || cmd.includes("dark")) { setDarkMode((d) => !d); speak("Thème basculé."); }
+      else if (cmd.includes("résumé") || cmd.includes("lire")) { readAiSummary(); }
+      else if (cmd.includes("dispatch") || cmd.includes("accueil")) { setView("dispatch"); speak("Retour au dispatch."); }
+      else { speak(`Commande entendue : ${cmd}. Dites par exemple : lire le résumé, nouvel appel, donneurs, journal, ou mode sombre.`); }
+    };
+    rec.onerror = () => setListening(false);
+    rec.onend = () => setListening(false);
+    rec.start();
+  };
 
   return (
     <main className="shell" dir={lang === "ar" ? "rtl" : "ltr"} lang={lang}>
@@ -198,14 +309,29 @@ export default function Page() {
         {menuOpen && <button type="button" className="menuBackdrop" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} />}
         <div className={`sidePanel${menuOpen ? " open" : ""}`} id="sidePanel">
         <span className="syntheticBadge">{t.synthetic}</span>
-        <div className="langToggle" role="group" aria-label="Langue / اللغة">
-          <button className={lang === "fr" ? "on" : ""} aria-pressed={lang === "fr"} onClick={() => setLang("fr")}>FR</button>
-          <button className={lang === "ar" ? "on" : ""} aria-pressed={lang === "ar"} onClick={() => setLang("ar")}>العربية</button>
+        <div className="modeToggles" role="group" aria-label="Langue, thème et voix">
+          <button type="button" className="iconToggle" onClick={() => setLang((l) => l === "fr" ? "ar" : "fr")}
+            aria-label={lang === "fr" ? "Passer en arabe" : "Passer en français"} title="FR / العربية">
+            {lang === "fr" ? "العربية" : "FR"}
+          </button>
+          <button type="button" className={`iconToggle${darkMode ? " on" : ""}`} aria-pressed={darkMode}
+            onClick={() => setDarkMode((d) => !d)} aria-label="Mode sombre" title="Mode sombre / clair">
+            {darkMode ? "☀️" : "🌙"}
+          </button>
+          <button type="button" className={`iconToggle${voiceMode ? " on" : ""}`} aria-pressed={voiceMode}
+            onClick={() => {
+              const next = !voiceMode;
+              setVoiceMode(next);
+              if (next) speak(lang === "ar" ? "تم تفعيل الوضع الصوتي للمكفوفين." : "Mode vocal IA activé pour les personnes malvoyantes.");
+              else stopSpeaking();
+            }} aria-label="Mode vocal pour malvoyants" title="Mode vocal IA">
+            🔊
+          </button>
         </div>
         <nav className="nav" aria-label="Plateforme">
           <button aria-current={view === "dispatch" ? "page" : undefined} className={view === "dispatch" ? "on" : ""} onClick={() => navTo("dispatch")}><span className="navLabel"><i className="navNum">01</i>{t.dispatch}</span></button>
-          <button aria-current={view === "appeals" ? "page" : undefined} className={view === "appeals" ? "on" : ""} onClick={() => navTo("appeals")}><span className="navLabel"><i className="navNum">02</i>{t.appeals}</span> {s.pendingVerification > 0 && <span className="count">{s.pendingVerification} {t.toVerify}</span>}</button>
-          <button aria-current={view === "new" ? "page" : undefined} className={view === "new" ? "on" : ""} onClick={() => navTo("new")}><span className="navLabel"><i className="navNum">03</i>{t.newAppeal}</span></button>
+          <button aria-current={view === "appeals" ? "page" : undefined} className={view === "appeals" ? "on" : ""} onClick={() => navTo("appeals")}><span className="navLabel"><i className="navNum">02</i>{t.appeals}</span> {s.pendingVerification > 0 && <span className="count">{s.pendingVerification}</span>}</button>
+          <button aria-current={view === "new" ? "page" : undefined} className={view === "new" ? "on" : ""} onClick={() => navTo("new")}><span className="navLabel"><i className="navNum">03</i>+ {t.newAppeal}</span></button>
           <button aria-current={view === "donors" ? "page" : undefined} className={view === "donors" ? "on" : ""} onClick={() => navTo("donors")}><span className="navLabel"><i className="navNum">04</i>{t.donors}</span></button>
           <button aria-current={view === "donor" ? "page" : undefined} className={view === "donor" ? "on" : ""} onClick={() => navTo("donor")}><span className="navLabel"><i className="navNum">05</i>{t.donorSpace}</span></button>
           <button aria-current={view === "audit" ? "page" : undefined} className={view === "audit" ? "on" : ""} onClick={() => navTo("audit")}><span className="navLabel"><i className="navNum">06</i>{t.audit}</span></button>
@@ -213,14 +339,13 @@ export default function Page() {
         <div className="authBlock" data-tour="auth">
           {user ? (
             <>
-              <div className="userChip"><Avatar name={user.name} /><div><b>{user.name}</b><small>{user.email}</small></div>
-                <Badge tone={user.role === "coordinator" ? "red" : user.role === "donor" ? "green" : ""}>{user.role === "coordinator" ? "Coordinatrice" : user.role === "donor" ? `Donneur ${user.bloodType || ""}` : "Public"}</Badge></div>
-              <button className="btn ghost small" onClick={logout}>Se déconnecter</button>
+              <div className="userChip"><Avatar name={user.name} /><div><b>{user.name}</b><small>{user.role === "coordinator" ? "Coordinatrice" : user.role === "donor" ? `Donneur ${user.bloodType || ""}` : "Public"}</small></div></div>
+              <button className="btn ghost small" onClick={logout}>Sortir</button>
             </>
           ) : (
             <>
-              <p className="authHint">Visiteur public. Connectez-vous pour piloter le dispatch ou répondre comme donneur.</p>
-              <button className="btn red" onClick={() => { setMenuOpen(false); setAuthOpen(true); }}>Se connecter / S'inscrire</button>
+              <p className="authHint">Connectez-vous pour agir.</p>
+              <button className="btn red small" onClick={() => { setMenuOpen(false); setAuthOpen(true); }}>Connexion</button>
             </>
           )}
           <button className="btn ghost small tourBtn" onClick={() => { setMenuOpen(false); setTourOpen(true); }}>◉ Visite guidée</button>
@@ -234,6 +359,22 @@ export default function Page() {
       </aside>
 
       <section className="sheet">
+        <div className="srOnly" aria-live="polite">{voiceNote}</div>
+        {voiceMode && (
+          <div className="voiceBar" role="region" aria-label="Assistant vocal IA pour malvoyants">
+            <div>
+              <b>🔊 Assistant Vocal IA (Mode Malvoyant)</b>
+              <small>Lecture vocale du dispatch, des prévisions IA et navigation mains libres.</small>
+            </div>
+            <div className="voiceBtns">
+              <button type="button" className="btn red small" onClick={readAiSummary}>▶ Lire le résumé IA</button>
+              <button type="button" className="btn small" onClick={listenVoice} disabled={listening}>
+                {listening ? "🎙️ Écoute…" : "🎤 Commande vocale"}
+              </button>
+              <button type="button" className="btn ghost small" onClick={stopSpeaking}>⏹ Stop</button>
+            </div>
+          </div>
+        )}
         {error && <div className="error" role="alert">{error}</div>}
         {view === "dispatch" && (
           <>
@@ -243,7 +384,7 @@ export default function Page() {
                 <h1>{t.h1(s.pendingVerification)}</h1>
                 <p className="lede">{t.lede}</p>
                 <div className="heroBtns">
-                  <ShimmerButton onClick={() => setView("new")}>{t.cta}</ShimmerButton>
+                  <ShimmerButton onClick={() => navTo("new")}>{t.cta}</ShimmerButton>
                   <button className="btn ghost" onClick={() => setTourOpen(true)}>◉ Visite guidée, 1 min</button>
                 </div>
               </div>
@@ -252,7 +393,6 @@ export default function Page() {
                 <div className="heroDropLabel"><b>{s.unitsStillNeeded}</b><span>unités cherchées</span></div>
               </div>
             </div>
-            <Marquee items={["Vérifié par un humain", "Vagues ciblées, jamais 240 personnes", "O- préservé", "Lien public qui se ferme", "Journal d'audit complet", "FR · Darija · العربية"]} />
             <figure className="mobileArt">
               <img src="/images/donation.jpg" alt="Collecte de sang auprès d'un donneur, poche en cours de remplissage" />
               <figcaption><b>Une poche, une personne, un délai.</b><span>Vérifié par un humain, mobilisé en vagues, fermé dès que couvert.</span></figcaption>
@@ -263,22 +403,7 @@ export default function Page() {
               <SpotlightCard className="kpi"><span>{t.kpiDonors}</span><b><NumberTicker value={s.eligibleDonors} /></b><small>sur {s.totalDonors} inscrits au registre</small></SpotlightCard>
               <SpotlightCard className="kpi"><span>{t.kpiAlerts}</span><b><NumberTicker value={s.alertsSent} /></b><small>ciblées, jamais en masse</small></SpotlightCard>
             </div>
-            <div className="metrics" aria-label="Métriques de mobilisation">
-              <div><span>Alertés, accepté, arrivés, donnés</span><b>{s.funnel.alerted} → {s.funnel.accepted} → {s.funnel.arrived} → {s.funnel.donated}</b></div>
-              <div><span>Taux de réponse</span><b>{s.metrics.responseRate ?? "—"}%</b></div>
-              <div><span>Acceptation des alertés</span><b>{s.metrics.acceptanceRate ?? "—"}%</b></div>
-              <div><span>Vérification médiane</span><b>{s.metrics.medianVerifyMinutes ?? "—"} min</b></div>
-              <div><span>Alertes par appel terminé</span><b>{s.metrics.alertsPerFinished ?? "—"}</b></div>
-              <div><span>Expirés / rejetés / doublons</span><b>{s.expiredAppeals} / {s.rejectedAppeals} / {s.duplicatesFlagged}</b></div>
-            </div>
-            <div className="feed" aria-label="Activité récente, journal complet">
-              <div className="feedHead"><span className="pulseDot" aria-hidden="true" /><b>En direct</b>
-                <time>{new Date(now).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} Casa</time></div>
-              <ul>
-                {data.audit.slice(0, 4).map((e) => <li key={e.id}><b>{ago(e.at)}</b><span>{e.detail}</span></li>)}
-              </ul>
-            </div>
-            <div data-tour="demo"><DemoBar demo={data.demo} t={t} lang={lang} role={role} busy={busy} onStart={startDemo} onNext={nextDemo} /></div>
+            <div data-tour="demo"><DemoBar demo={data.demo} t={t} lang={lang} role={role} busy={busy} onStart={startDemo} onNext={nextDemo} onAuthOpen={() => setAuthOpen(true)} /></div>
             <div className="mission" data-tour="mission">
               <div className="pane queuePane">
                 <h2>{t.queue}</h2>
@@ -289,7 +414,7 @@ export default function Page() {
               <div className="pane mapPane">
                 <MapPanel appeals={missionList} donors={data.donors} selected={sel} onOpen={selectAppeal} />
               </div>
-              {sel && <Inspector a={sel} t={t} role={role} busy={busy} act={act} onOpen={openAppeal} />}
+              {sel && <Inspector a={sel} t={t} role={role} busy={busy} act={act} onOpen={openAppeal} onAuthOpen={() => setAuthOpen(true)} aiScores={aiData?.scores} />}
             </div>
             <div className="belowMission">
               <div className="panel">
@@ -316,6 +441,42 @@ export default function Page() {
                   <button className="btn ghost small" disabled={busy || role !== "coordinator"} onClick={() => act({ action: "reset" })}>Réinitialiser la démo</button>
                 </div>
               </div>
+              <div className="belowSide">
+                <div className="feed" style={{ marginBottom: 0 }} aria-label="Activité récente, journal complet">
+                  <div className="feedHead"><span className="pulseDot" aria-hidden="true" /><b>En direct</b>
+                    <time>{new Date(now).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} Casa</time></div>
+                  <ul>
+                    {data.audit.slice(0, 4).map((e) => <li key={e.id}><b>{ago(e.at)}</b><span>{e.detail}</span></li>)}
+                  </ul>
+                </div>
+                <div className="panel">
+                  <h2>Résumé simple</h2>
+                  <p className="sub">Réponses : {s.funnel.alerted} prévenus → {s.funnel.accepted} oui → {s.funnel.arrived} arrivés → {s.funnel.donated} dons</p>
+                  <div className="metricsCompact" aria-label="Résumé des réponses">
+                    <div><span>Ont répondu</span><b>{s.metrics.responseRate ?? "—"}%</b></div>
+                    <div><span>Ont dit oui</span><b>{s.metrics.acceptanceRate ?? "—"}%</b></div>
+                    <div><span>Temps pour vérifier</span><b>{s.metrics.medianVerifyMinutes ?? "—"} min</b></div>
+                    <div><span>Expirés / refusés / doublons</span><b>{s.expiredAppeals} / {s.rejectedAppeals} / {s.duplicatesFlagged}</b></div>
+                  </div>
+                </div>
+                {aiData?.forecasts?.length > 0 && (
+                  <div className="panel">
+                    <h2>Besoins prévus (7 jours)</h2>
+                    <p className="sub">Estimation automatique pour éviter les manques de sang.</p>
+                    <div className="aiForecastGrid">
+                      {aiData.forecasts.map((f) => (
+                        <div className="aiCell" key={f.bloodType}>
+                          <div>
+                            <b>{f.bloodType}</b>
+                            <small>Demain: {f.tomorrowUnits} poches · 7j: {f.weekUnits}</small>
+                          </div>
+                          <span className={`pill ${f.risk === "critique" ? "red" : f.risk === "élevé" ? "amber" : "green"}`}>{f.risk}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
             <figure className="photoStrip">
               <img src="/images/donation.jpg" alt="Collecte de sang auprès d'un donneur, poche en cours de remplissage" loading="lazy" />
@@ -327,7 +488,18 @@ export default function Page() {
           </>
         )}
 
-        {view === "appeals" && (
+        {view !== "dispatch" && !user && (
+          <div className="panel" style={{ maxWidth: 520, margin: "34px auto" }}>
+            <h2>Connexion requise</h2>
+            <p className="sub">La page d'accueil est ouverte à tous, mais cette section nécessite de vous connecter.</p>
+            <div className="actions">
+              <button className="btn red" onClick={() => setAuthOpen(true)}>Se connecter / Créer un compte</button>
+              <button className="btn ghost" onClick={() => setView("dispatch")}>Retour à l'accueil</button>
+            </div>
+          </div>
+        )}
+
+        {view === "appeals" && user && (
           <>
             <div className="topbar"><div><h1>Appels</h1><p className="lede">Chaque appel suit le même chemin: structuré, vérifié par un humain, mobilisé en vagues, clôturé.</p></div></div>
             <div className="filters" data-tour="appealsList">
@@ -341,15 +513,15 @@ export default function Page() {
           </>
         )}
 
-        {view === "appeal" && selected && (
-          <AppealDetail a={selected} role={role} busy={busy} act={act} back={() => setView("dispatch")} />
+        {view === "appeal" && user && selected && (
+          <AppealDetail a={selected} role={role} busy={busy} act={act} back={() => setView("dispatch")} aiScores={aiData?.scores} />
         )}
 
-        {view === "new" && <div data-tour="newAppeal"><NewAppeal act={act} busy={busy} done={(j) => { if (j) { setSelectedId(j.appeals[0].id); setView("appeal"); } }} /></div>}
+        {view === "new" && user && <div data-tour="newAppeal"><NewAppeal act={act} busy={busy} done={(j) => { if (j) { setSelectedId(j.appeals[0].id); setView("appeal"); } }} /></div>}
 
-        {view === "donors" && <Donors data={data} act={act} busy={busy} />}
-        {view === "donor" && <DonorMobile data={data} t={t} lang={lang} role={role} user={user} act={act} busy={busy} onStartDemo={startDemo} onAuthOpen={() => setAuthOpen(true)} />}
-        {view === "audit" && (
+        {view === "donors" && user && <Donors data={data} act={act} busy={busy} />}
+        {view === "donor" && user && <DonorMobile data={data} t={t} lang={lang} role={role} user={user} act={act} busy={busy} onStartDemo={startDemo} onAuthOpen={() => setAuthOpen(true)} />}
+        {view === "audit" && user && (
           <>
             <div className="topbar"><div><h1>Journal d'audit</h1><p className="lede">Chaque décision humaine, chaque vague, chaque réponse. Rien sans trace.</p></div></div>
             <ul className="audit" data-tour="auditList">
@@ -364,8 +536,12 @@ export default function Page() {
         )}
       </section>
       <Tour open={tourOpen} onClose={closeTour} setView={setView} />
-      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} demoAccounts={demoAccounts}
-        onAuth={(u) => { setUser(u); if (u.role === "donor") setView("donor"); }} />
+      <AuthModal open={authOpen} onClose={() => { setAuthOpen(false); setPendingView(null); }} demoAccounts={demoAccounts}
+        onAuth={(u) => {
+          setUser(u);
+          if (pendingView) { setView(pendingView); setPendingView(null); }
+          else if (u.role === "donor") setView("donor");
+        }} />
     </main>
   );
 }
@@ -384,7 +560,7 @@ function UnitsBar({ a }) {
   );
 }
 
-function WaveStepper({ a }) {
+function WaveStepper({ a, aiScores }) {
   if (!a.waveGroups?.length) return (
     <div className="waveStepper emptyWaves"><b>Aucune vague envoyée</b><span>La mobilisation démarre après vérification humaine.</span></div>
   );
@@ -395,7 +571,7 @@ function WaveStepper({ a }) {
           <div className="waveHead"><span className="waveNum">{g.n}</span>
             <b>Vague {g.n}</b><span className={`pill ${g.sent ? "red" : "amber"}`}>{g.sent ? "Envoyée" : "Prochaine, dimensionnée au besoin"}</span></div>
           <ul>{g.donors.map((d) => { const [rl, rc] = REPLY[d.state] || REPLY.waiting; return (
-            <li key={d.id}><span>{d.name} <b>{d.bloodType}</b> · {d.area}</span><span className={`pill ${rc}`}>{rl}</span></li>); })}
+            <li key={d.id}><span>{d.name} <b>{d.bloodType}</b> · {d.area}{aiScores?.[d.id] != null && <span className="aiBadge">⭐ {aiScores[d.id]}%</span>}</span><span className={`pill ${rc}`}>{rl}</span></li>); })}
           </ul>
         </li>
       ))}
@@ -418,11 +594,13 @@ function Exclusions({ a, compact }) {
   );
 }
 
-function DemoBar({ demo, t, lang, role, busy, onStart, onNext }) {
+function DemoBar({ demo, t, lang, role, busy, onStart, onNext, onAuthOpen }) {
   if (!demo) return (
     <div className="demoBar">
       <div><b>Scénario de pitch, déterministe</b><span>Même appel O-, mêmes donneurs, même issue à chaque lancement. Zéro improvisation devant le jury.</span></div>
-      <button className="btn red" disabled={busy || role !== "coordinator"} onClick={onStart}>▶ {t.launchDemo}</button>
+      {role === "coordinator"
+        ? <button className="btn red" disabled={busy} onClick={onStart}>▶ {t.launchDemo}</button>
+        : <button className="btn red" onClick={onAuthOpen}>Se connecter en coordinatrice démo →</button>}
     </div>
   );
   const step = demo.steps[demo.step];
@@ -440,7 +618,7 @@ function DemoBar({ demo, t, lang, role, busy, onStart, onNext }) {
   );
 }
 
-function Inspector({ a, t, role, busy, act, onOpen }) {
+function Inspector({ a, t, role, busy, act, onOpen, onAuthOpen, aiScores }) {
   const [label, cls] = STATUS[a.status];
   return (
     <div className="pane inspector">
@@ -448,16 +626,23 @@ function Inspector({ a, t, role, busy, act, onOpen }) {
       <p className="inspTitle"><b className="inspType">{a.bloodType}</b> {a.hospital}</p>
       <p className="sub">{a.service}, {a.city} · <span className="code">{a.code}</span> · {remainingLabel(a)}</p>
       <UnitsBar a={a} />
-      <WaveStepper a={a} />
+      <WaveStepper a={a} aiScores={aiScores} />
       <div className="actions">
+        {a.status === "pending_verification" && (
+          <button className="btn red" onClick={() => onOpen(a.id)}>Vérifier cet appel →</button>)}
         {a.status === "mobilising" && a.nextWaveSize > 0 && (
           <button className="btn red" disabled={busy || role !== "coordinator"} onClick={() => act({ action: "wave", appealId: a.id })}>
             Envoyer la vague {a.wavesSent + 1} ({a.nextWaveSize})</button>)}
         {a.status === "covered" && (
           <button className="btn red" disabled={busy || role !== "coordinator"} onClick={() => act({ action: "close", appealId: a.id })}>Clôturer, arrêter les partages</button>)}
-        <button className="btn ghost" onClick={() => onOpen(a.id)}>{t.openDetail}</button>
+        {a.status !== "pending_verification" && (
+          <button className="btn ghost" onClick={() => onOpen(a.id)}>{t.openDetail}</button>)}
       </div>
-      {role !== "coordinator" && <p className="sub">Rôle {role}: vagues et clôture réservées au coordinateur.</p>}
+      {role !== "coordinator" && (
+        <p className="sub" style={{ marginTop: 10 }}>
+          Rôle {role} : <button type="button" className="backLink" style={{ marginBottom: 0, textDecoration: "underline" }} onClick={onAuthOpen}>connectez-vous en coordinatrice</button> pour piloter les vagues.
+        </p>
+      )}
       <Exclusions a={a} compact />
       <QrCode path={a.publicPath} size={112} />
     </div>
@@ -528,7 +713,7 @@ function AppealLabel({ a, onOpen, selected }) {
   );
 }
 
-function AppealDetail({ a, role, busy, act, back }) {
+function AppealDetail({ a, role, busy, act, back, aiScores }) {
   const [checks, setChecks] = useState({ hospital: false, typeUnits: false, deadline: false });
   const [reason, setReason] = useState("");
   const [waLang, setWaLang] = useState("fr");
@@ -544,6 +729,7 @@ function AppealDetail({ a, role, busy, act, back }) {
     <>
       <div className="topbar">
         <div>
+          <button type="button" className="backLink" onClick={back}>← Retour au dispatch</button>
           <h1>{a.bloodType}, {a.hospital}</h1>
           <p className="lede">{a.service}, {a.city}. {a.unitsNeeded} unité{a.unitsNeeded > 1 ? "s" : ""} sous {a.deadlineHours} h, {remainingLabel(a)}. Reçu {ago(a.createdAt)} via {a.source}. <span className="code">{a.code}</span></p>
         </div>
@@ -557,7 +743,7 @@ function AppealDetail({ a, role, busy, act, back }) {
       {a.duplicateOf && <div className="flags dupBanner"><b>Doublon possible de {a.duplicateOf}</b><span>Même groupe et même hôpital, ou texte quasi identique. Vérifiez l'appel existant avant toute diffusion, le serveur garde celui-ci bloqué en attente.</span></div>}
       <Funnel f={a.funnel} />
       <UnitsBar a={a} />
-      <WaveStepper a={a} />
+      <WaveStepper a={a} aiScores={aiScores} />
       <div className="grid2">
         <div>
           <h2>Message d'origine</h2>
@@ -644,7 +830,7 @@ function AppealDetail({ a, role, busy, act, back }) {
                   const [rl, rc] = REPLY[d.state];
                   return (
                     <tr key={d.id}>
-                      <td><div className="who"><span className="avatar">{initials(d.name)}</span><div>{d.name} <span className="pill red">{d.bloodType}</span><div className="meta">{d.area}, {d.distanceKm} km, dernier don il y a {d.daysSinceLastDonation} j</div>
+                      <td><div className="who"><span className="avatar">{initials(d.name)}</span><div>{d.name} <span className="pill red">{d.bloodType}</span>{aiScores?.[d.id] != null && <span className="aiBadge">⭐ {aiScores[d.id]}%</span>}<div className="meta">{d.area}, {d.distanceKm} km, dernier don il y a {d.daysSinceLastDonation} j</div>
                         <div className="why">Pourquoi lui: {d.why.join(" · ")}</div></div></div></td>
                       <td className="hideS">{d.wave}</td>
                       <td><span className={`pill ${rc}`}>{rl}</span></td>
@@ -689,19 +875,22 @@ function AppealDetail({ a, role, busy, act, back }) {
 function NewAppeal({ act, busy, done }) {
   const [raw, setRaw] = useState("");
   const [parsed, setParsed] = useState(null);
-  const [form, setForm] = useState({ bloodType: "O-", unitsNeeded: 2, hospital: "", service: "", urgency: "urgent", deadlineHours: 12, source: "WhatsApp transféré" });
+  const [form, setForm] = useState({ bloodType: "O-", unitsNeeded: 2, hospital: "", hospitalCode: "", service: "", urgency: "urgent", deadlineHours: 12, source: "WhatsApp transféré" });
   const [parseError, setParseError] = useState("");
-  const parse = async () => {
+  const parse = async (textOverride) => {
+    const src = typeof textOverride === "string" ? textOverride : raw;
+    if (!src.trim()) return;
     setParseError("");
     let p;
     try {
-      const r = await fetch("/api/parse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: raw }) });
+      const r = await fetch("/api/parse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: src }) });
       p = await r.json();
       if (!r.ok) { setParseError(p.error || "Structuration refusée"); return; }
     } catch { setParseError("Connexion perdue, structuration non envoyée."); return; }
     setParsed(p);
     setForm((f) => ({ ...f, bloodType: p.bloodType || f.bloodType, unitsNeeded: p.unitsNeeded || f.unitsNeeded, hospital: p.hospital || f.hospital }));
   };
+  const useSample = (text) => { setRaw(text); parse(text); };
   const submit = async (e) => {
     e.preventDefault();
     const j = await act({ action: "createAppeal", input: { ...form, rawText: raw } });
@@ -712,10 +901,15 @@ function NewAppeal({ act, busy, done }) {
       <div className="topbar"><div><h1>Nouvel appel</h1><p className="lede">Collez le message reçu. 9atra le structure et signale les risques, un humain vérifie avant toute alerte.</p></div></div>
       <div className="grid2">
         <form onSubmit={submit}>
+          <div className="sampleChips" aria-label="Exemples rapides">
+            <span>Exemples rapides :</span>
+            <button type="button" className="sampleChip" onClick={() => useSample("Urgent svp, on cherche 2 poches de sang O- au CHU Ibn Rochd réanimation aujourd'hui, partagez svp")}>O- · CHU Ibn Rochd</button>
+            <button type="button" className="sampleChip" onClick={() => useSample("Besoin urgent de 3 unités A+ à l'Hôpital Cheikh Khalifa Casablanca pour chirurgie")}>A+ · Cheikh Khalifa</button>
+          </div>
           <div className="field"><label htmlFor="raw">Message reçu (WhatsApp, SMS, appel noté)</label>
             <textarea id="raw" maxLength={2000} value={raw} onChange={(e) => setRaw(e.target.value)} placeholder="Urgent svp, on cherche du sang O- au CHU Ibn Rochd, 2 poches aujourd'hui, partagez…" /></div>
           <div className="actions" style={{ marginTop: 0, marginBottom: 20 }}>
-            <button type="button" className="btn ghost small" onClick={parse} disabled={!raw.trim()}>Structurer le message</button>
+            <button type="button" className="btn ghost small" onClick={() => parse()} disabled={!raw.trim()}>Structurer le message</button>
             {parsed && <span className="meta">Groupe {parsed.bloodType || "?"}, {parsed.unitsNeeded || "?"} unités, {parsed.hospital || "hôpital ?"}</span>}
           </div>
           {parseError && <div className="error" role="alert">{parseError}</div>}
@@ -730,9 +924,12 @@ function NewAppeal({ act, busy, done }) {
           <div className="frow">
             <div className="field"><label htmlFor="hosp">Hôpital</label>
               <input id="hosp" required maxLength={80} value={form.hospital} onChange={(e) => setForm({ ...form, hospital: e.target.value })} placeholder="CHU Ibn Rochd" /></div>
-            <div className="field"><label htmlFor="svc">Service</label>
-              <input id="svc" maxLength={60} value={form.service} onChange={(e) => setForm({ ...form, service: e.target.value })} placeholder="Réanimation" /></div>
+            <div className="field"><label htmlFor="hospCode">Code hôpital (obligatoire)</label>
+              <input id="hospCode" required maxLength={30} value={form.hospitalCode} onChange={(e) => setForm({ ...form, hospitalCode: e.target.value })} placeholder="Ex: CHU-2026" />
+              <small className="meta">Codes démo : CHU-2026 · KHALIFA-2026 · CASA-SANG</small></div>
           </div>
+          <div className="field"><label htmlFor="svc">Service</label>
+            <input id="svc" maxLength={60} value={form.service} onChange={(e) => setForm({ ...form, service: e.target.value })} placeholder="Réanimation" /></div>
           <div className="frow">
             <div className="field"><label htmlFor="urg">Urgence</label>
               <select id="urg" value={form.urgency} onChange={(e) => setForm({ ...form, urgency: e.target.value })}>

@@ -23,9 +23,9 @@ test("tour tooltip never clips: below, above, tall target, off-screen target", (
 });
 
 test("tour has no blur dim over spotlight, drop label has no negative margins, auth scrolls inside", () => {
-  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8").replace(/\s+/g, "");
   assert.ok(!/\.tourDim\{[^}]*backdrop-filter/.test(css), "tour dim must not blur the highlighted element");
-  assert.ok(!/\.heroDrop (b|span)\{[^}]*margin[^}]*-\d/.test(css), "drop label must not use negative margins");
+  assert.ok(!/\.heroDrop(b|span)\{[^}]*margin[^}]*-\d/.test(css), "drop label must not use negative margins");
   assert.ok(/\.authCard\{[^}]*overflow:hidden/.test(css), "auth card shell must not scroll");
   assert.ok(/\.authCard>div\{[^}]*overflow-y:auto/.test(css), "auth inner must scroll");
   assert.ok(/scrollbar-width:thin/.test(css), "thin styled scrollbars");
@@ -44,7 +44,7 @@ test("mobile burger drawer: aria, backdrop, numbered nav, tour opens drawer for 
 });
 
 test("top navbar all sizes, burger only on mobile", () => {
-  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8").replace(/\s+/g, "");
   assert.ok(css.includes(".shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto"));
   assert.ok(css.includes(".side{position:sticky;top:0;z-index:70;height:auto;flex-direction:row"));
   assert.ok(css.includes(".burger{display:none}"));

@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "9atra Donneur",
+    "slug": "9atra-donor",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "ma.qatra.donor",
+      "infoPlist": {
+        "UIBackgroundModes": ["remote-notification"]
+      }
+    },
+    "android": {
+      "package": "ma.qatra.donor",
+      "adaptiveIcon": {
+        "backgroundColor": "#b3122e"
+      },
+      "permissions": [
+        "POST_NOTIFICATIONS",
+        "RECEIVE_BOOT_COMPLETED",
+        "VIBRATE"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "color": "#b3122e"
+        }
+      ]
+    ]
+  }
+}
