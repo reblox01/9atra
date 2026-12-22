@@ -36,10 +36,24 @@ Live: https://9atra.vercel.app
 - Guided demo tour: 9-step spotlight walkthrough of the live platform
   (hero, KPIs, pitch demo, mission control, intake, verification, donor,
   audit, accounts), keyboard navigable, auto-offered on first visit
-- Awwwards layer: poster hero with floating drop, marquee, shimmer CTA,
-  spotlight KPI cards with number tickers, border-beam auth card; patterns
-  from MagicUI, 21st.dev and shadcn/ui adapted to 9atra tokens
-- Abuse guard: rate limits, body/field caps, demo registry caps, security headers (CSP, frame denial)
+- Fibonacci & Golden Ratio (φ = 1.618) UX/UI: modular spacing and typography,
+  minimalist top navbar, plain-language labels for accessibility, and
+  Mission Control positioned above the fold
+- Dark Mode & AI Voice Mode: high-contrast dark theme and hands-free voice
+  assistance (FR/AR speech narration + voice commands) for visually impaired users
+- AI Engine (`ai models/`): `shortage_forecaster.joblib` (XGBRegressor, 7-day
+  blood demand & shortage risk) and `donor_matcher.joblib` (CalibratedClassifierCV,
+  donor response propensity score) served via `ai models/infer.py` and `/api/ai`
+- Standalone React Native Donor App (`donor-app/`, Expo SDK 58): mobile donor
+  client with Expo Push & local notifications (`/api/notifications`), Bearer
+  token auth, FR/AR RTL toggle, availability switch, and 2-button replies
+- Access & Hospital Code Controls: main dispatch page open without login;
+  secondary tabs (`Besoins`, `Nouveau besoin`, `Donneurs`, `Mon espace`,
+  `Historique`) require login; creating a blood demand requires a valid
+  hospital code (`CHU-2026`, `KHALIFA-2026`, `CASA-SANG`, `9ATRA-HOSP`)
+- Abuse guard: rate limits (hardened against `X-Forwarded-For` spoofing +
+  per-email login throttling), donor IDOR protection, body/field caps,
+  security headers (CSP, frame denial)
 - Leaflet map of Casablanca (OpenStreetMap tiles): hospital pins, quartier-level
   donor points (never exact addresses), 3/6 km radius rings, animated wave routes
 - Live pulse strip from the audit journal, appeal progress stepper, real donation
@@ -62,5 +76,16 @@ WhatsApp/SMS sending, transfusion-centre partnership, persistent database.
 
 ## Run
 
-npm test   # 24 tests: engine, platform, geo + auth (hashing, sessions, roles)
-npm run build && npm run start
+```bash
+npm test                     # 28 tests: engine, platform, geo, auth + tour/UI
+npm run build && npm start   # Web dispatch + AI API (http://localhost:3000)
+```
+
+### Donor Mobile App (Expo Go, SDK 58)
+
+```bash
+cd donor-app
+npm install
+npx expo login               # Sign in with the same Expo account as Expo Go
+npx expo start --lan
+```
