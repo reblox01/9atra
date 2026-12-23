@@ -16,6 +16,7 @@ export async function POST(req) {
     if (body.action === "logout") { logout(tokenFromRequest(req)); return Response.json({ user: null }, { headers: { "Set-Cookie": clearedCookie() } }); }
     const r = body.action === "signup" ? signup(body) : body.action === "login" ? login(body) : null;
     if (!r) return Response.json({ error: "Action inconnue" }, { status: 400 });
-    return Response.json({ user: r.user, token: r.token }, { headers: { "Set-Cookie": sessionCookie(r.token) } });
+    const payload = req.headers.get("x-client") === "mobile" ? { user: r.user, token: r.token } : { user: r.user };
+    return Response.json(payload, { headers: { "Set-Cookie": sessionCookie(r.token) } });
   } catch (e) { return Response.json({ error: e.message }, { status: 422 }); }
 }

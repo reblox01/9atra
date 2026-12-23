@@ -28,7 +28,7 @@ export async function setToken(token) {
 async function request(path, { method = "GET", body, token } = {}) {
   const base = await getServerUrl();
   const auth = token ?? (await getToken());
-  const headers = { "Content-Type": "application/json" };
+  const headers = { "Content-Type": "application/json", "X-Client": "mobile" };
   if (auth) headers.Authorization = `Bearer ${auth}`;
 
   const res = await fetch(`${base}${path}`, {

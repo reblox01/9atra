@@ -68,7 +68,6 @@ export default function Page() {
   const [data, setData] = useState(null);
   const [aiData, setAiData] = useState(null);
   const [view, setView] = useState("dispatch");
-  const [pendingView, setPendingView] = useState(null);
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [demoAccounts, setDemoAccounts] = useState([]);
@@ -136,17 +135,10 @@ export default function Page() {
   }, [data?.appeals?.length, data?.donors?.length]);
   useEffect(() => {
     fetch("/api/auth").then((r) => r.json()).then((j) => { setUser(j.user); setDemoAccounts(j.demoAccounts || []); setAuthReady(true); }).catch(() => setAuthReady(true));
+    try { if (!localStorage.getItem("9atra-tour-seen")) setTourOpen(true); } catch {}
   }, []);
   const closeTour = () => { setTourOpen(false); try { localStorage.setItem("9atra-tour-seen", "1"); } catch {} };
-  const navTo = (v) => {
-    setMenuOpen(false);
-    if (v !== "dispatch" && !user) {
-      setPendingView(v);
-      setAuthOpen(true);
-      return;
-    }
-    setView(v);
-  };
+  const navTo = (v) => { setView(v); setMenuOpen(false); };
   useEffect(() => {
     const open = () => setMenuOpen(true);
     window.addEventListener("9atra:open-menu", open);
@@ -241,15 +233,7 @@ export default function Page() {
   const s = data.stats;
   const active = data.appeals.filter((a) => ["pending_verification", "mobilising", "covered"].includes(a.status));
 
-  const openAppeal = (id) => {
-    setSelectedId(id);
-    if (!user) {
-      setPendingView("appeal");
-      setAuthOpen(true);
-      return;
-    }
-    setView("appeal");
-  };
+  const openAppeal = (id) => { setSelectedId(id); setView("appeal"); };
   const sel = data.appeals.find((a) => a.id === selectedId) || active[0] || selected;
   const missionList = sel && !active.some((a) => a.id === sel.id) ? [sel, ...active] : active;
   const startDemo = async () => { const j = await act({ action: "demoStart" }); if (j) { setSelectedId("a1"); setView("dispatch"); } };
@@ -488,18 +472,7 @@ export default function Page() {
           </>
         )}
 
-        {view !== "dispatch" && !user && (
-          <div className="panel" style={{ maxWidth: 520, margin: "34px auto" }}>
-            <h2>Connexion requise</h2>
-            <p className="sub">La page d'accueil est ouverte à tous, mais cette section nécessite de vous connecter.</p>
-            <div className="actions">
-              <button className="btn red" onClick={() => setAuthOpen(true)}>Se connecter / Créer un compte</button>
-              <button className="btn ghost" onClick={() => setView("dispatch")}>Retour à l'accueil</button>
-            </div>
-          </div>
-        )}
-
-        {view === "appeals" && user && (
+        {view === "appeals" && (
           <>
             <div className="topbar"><div><h1>Appels</h1><p className="lede">Chaque appel suit le même chemin: structuré, vérifié par un humain, mobilisé en vagues, clôturé.</p></div></div>
             <div className="filters" data-tour="appealsList">
@@ -513,15 +486,15 @@ export default function Page() {
           </>
         )}
 
-        {view === "appeal" && user && selected && (
+        {view === "appeal" && selected && (
           <AppealDetail a={selected} role={role} busy={busy} act={act} back={() => setView("dispatch")} aiScores={aiData?.scores} />
         )}
 
-        {view === "new" && user && <div data-tour="newAppeal"><NewAppeal act={act} busy={busy} done={(j) => { if (j) { setSelectedId(j.appeals[0].id); setView("appeal"); } }} /></div>}
+        {view === "new" && <div data-tour="newAppeal"><NewAppeal act={act} busy={busy} done={(j) => { if (j) { setSelectedId(j.appeals[0].id); setView("appeal"); } }} /></div>}
 
-        {view === "donors" && user && <Donors data={data} act={act} busy={busy} />}
-        {view === "donor" && user && <DonorMobile data={data} t={t} lang={lang} role={role} user={user} act={act} busy={busy} onStartDemo={startDemo} onAuthOpen={() => setAuthOpen(true)} />}
-        {view === "audit" && user && (
+        {view === "donors" && <Donors data={data} act={act} busy={busy} />}
+        {view === "donor" && <DonorMobile data={data} t={t} lang={lang} role={role} user={user} act={act} busy={busy} onStartDemo={startDemo} onAuthOpen={() => setAuthOpen(true)} />}
+        {view === "audit" && (
           <>
             <div className="topbar"><div><h1>Journal d'audit</h1><p className="lede">Chaque décision humaine, chaque vague, chaque réponse. Rien sans trace.</p></div></div>
             <ul className="audit" data-tour="auditList">
@@ -536,12 +509,8 @@ export default function Page() {
         )}
       </section>
       <Tour open={tourOpen} onClose={closeTour} setView={setView} />
-      <AuthModal open={authOpen} onClose={() => { setAuthOpen(false); setPendingView(null); }} demoAccounts={demoAccounts}
-        onAuth={(u) => {
-          setUser(u);
-          if (pendingView) { setView(pendingView); setPendingView(null); }
-          else if (u.role === "donor") setView("donor");
-        }} />
+      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} demoAccounts={demoAccounts}
+        onAuth={(u) => { setUser(u); if (u.role === "donor") setView("donor"); }} />
     </main>
   );
 }
@@ -875,7 +844,7 @@ function AppealDetail({ a, role, busy, act, back, aiScores }) {
 function NewAppeal({ act, busy, done }) {
   const [raw, setRaw] = useState("");
   const [parsed, setParsed] = useState(null);
-  const [form, setForm] = useState({ bloodType: "O-", unitsNeeded: 2, hospital: "", hospitalCode: "", service: "", urgency: "urgent", deadlineHours: 12, source: "WhatsApp transféré" });
+  const [form, setForm] = useState({ bloodType: "O-", unitsNeeded: 2, hospital: "", service: "", urgency: "urgent", deadlineHours: 12, source: "WhatsApp transféré" });
   const [parseError, setParseError] = useState("");
   const parse = async (textOverride) => {
     const src = typeof textOverride === "string" ? textOverride : raw;
@@ -924,12 +893,9 @@ function NewAppeal({ act, busy, done }) {
           <div className="frow">
             <div className="field"><label htmlFor="hosp">Hôpital</label>
               <input id="hosp" required maxLength={80} value={form.hospital} onChange={(e) => setForm({ ...form, hospital: e.target.value })} placeholder="CHU Ibn Rochd" /></div>
-            <div className="field"><label htmlFor="hospCode">Code hôpital (obligatoire)</label>
-              <input id="hospCode" required maxLength={30} value={form.hospitalCode} onChange={(e) => setForm({ ...form, hospitalCode: e.target.value })} placeholder="Ex: CHU-2026" />
-              <small className="meta">Codes démo : CHU-2026 · KHALIFA-2026 · CASA-SANG</small></div>
+            <div className="field"><label htmlFor="svc">Service</label>
+              <input id="svc" maxLength={60} value={form.service} onChange={(e) => setForm({ ...form, service: e.target.value })} placeholder="Réanimation" /></div>
           </div>
-          <div className="field"><label htmlFor="svc">Service</label>
-            <input id="svc" maxLength={60} value={form.service} onChange={(e) => setForm({ ...form, service: e.target.value })} placeholder="Réanimation" /></div>
           <div className="frow">
             <div className="field"><label htmlFor="urg">Urgence</label>
               <select id="urg" value={form.urgency} onChange={(e) => setForm({ ...form, urgency: e.target.value })}>

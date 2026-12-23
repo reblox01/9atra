@@ -3,9 +3,8 @@ import { dispatchPushNotifications } from "../../../lib/notifications.mjs";
 import { rateLimited, readJson } from "../../../lib/guard.mjs";
 import { currentUser } from "../../../lib/auth.mjs";
 export const dynamic = "force-dynamic";
-const HOSPITAL_CODES = new Set(["CHU-2026", "KHALIFA-2026", "CASA-SANG", "9ATRA-HOSP"]);
 // Real session auth (scrypt + hashed httpOnly session cookie, lib/auth.mjs).
-// Every action requires a logged-in user; creating a blood appeal requires a valid hospital code.
+// No session = public visitor. Role comes from the account, never a header.
 const RULES = {
   createAppeal: ["coordinator", "public", "donor"],
   verify: ["coordinator"], reject: ["coordinator"], wave: ["coordinator"], close: ["coordinator"],
@@ -35,13 +34,7 @@ export async function POST(req) {
     }
   }
   try {
-    if (action === "createAppeal") {
-      const code = String(input?.hospitalCode || "").trim().toUpperCase();
-      if (!HOSPITAL_CODES.has(code)) {
-        return Response.json({ error: "Code hôpital invalide ou manquant. Demandez le code au service hospitalier." }, { status: 422 });
-      }
-      createAppeal(s, { ...(input || {}), source: `${input?.source || "Demande"} · Code ${code}` }, actor);
-    }
+    if (action === "createAppeal") createAppeal(s, input || {}, actor);
     else if (action === "verify") verifyAppeal(s, appealId, checks, actor);
     else if (action === "reject") rejectAppeal(s, appealId, reason, actor);
     else if (action === "wave") { sendWave(s, appealId, actor); dispatchPushNotifications(s); }

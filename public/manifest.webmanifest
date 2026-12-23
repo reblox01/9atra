@@ -1,0 +1,16 @@
+{
+  "name": "9atra · Aide au don de sang",
+  "short_name": "9atra",
+  "description": "Dispatch des appels au don de sang vérifiés par un humain, Casablanca.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f3f0ea",
+  "theme_color": "#b3122e",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
