@@ -1,4 +1,4 @@
-import { store } from "../../../lib/platform.mjs";
+import { store, stateView } from "../../../lib/platform.mjs";
 import { currentUser } from "../../../lib/auth.mjs";
 import { readJson, rateLimited } from "../../../lib/guard.mjs";
 import { donorNotifications, registerPushToken, unregisterPushToken } from "../../../lib/notifications.mjs";
@@ -11,12 +11,16 @@ export async function GET(req) {
     return Response.json({ error: "Authentification requise" }, { status: 401 });
   }
   const s = store();
+  const view = stateView(s);
   const alerts = donorNotifications(s, user);
-  const matchingDonor = s.donors.find((d) => d.name === user.name || (user.bloodType && d.bloodType === user.bloodType));
+  const matchingDonor = view.scoreboard.find((d) => d.name === user.name || (user.bloodType && d.bloodType === user.bloodType)) || null;
   return Response.json({
     user,
-    donorProfile: matchingDonor || null,
+    donorProfile: matchingDonor,
     alerts,
+    scoreboard: view.scoreboard.slice(0, 10),
+    rewards: view.rewards,
+    redemptions: (view.redemptions || []).filter((r) => !matchingDonor || r.donorId === matchingDonor.id).slice(0, 10),
     serverTime: Date.now(),
   });
 }

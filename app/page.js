@@ -9,7 +9,7 @@ import { NumberTicker, ShimmerButton, SpotlightCard } from "./components/magic.j
 import { Avatar, Badge } from "./components/ui.jsx";
 
 const T = {
-  fr: { dispatch:"Accueil", appeals:"Besoins", toVerify:"à vérifier", newAppeal:"Nouveau besoin", donors:"Donneurs", donorSpace:"Mon espace", audit:"Historique",
+  fr: { dispatch:"Accueil", appeals:"Besoins", toVerify:"à vérifier", newAppeal:"Nouveau besoin", donors:"Donneurs", rewards:"Récompenses", donorSpace:"Mon espace", audit:"Historique",
     brandSub:"Aide au don de sang · Casablanca", synthetic:"Mode démo (données d'essai)",
     h1:(n)=> n>1?`${n} demandes attendent une vérification.`:n===1?"1 demande attend une vérification.":"Aucune demande en attente.",
     lede:"On vérifie d'abord l'hôpital. Ensuite, on prévient seulement les donneurs compatibles et proches.",
@@ -17,7 +17,7 @@ const T = {
     queue:"Besoins en cours", queueSub:"Touchez une carte pour voir les détails et la carte.", inspector:"Détail du besoin", openDetail:"Voir tout",
     launchDemo:"Lancer la démo", nextStep:"Étape suivante", restartDemo:"Recommencer", demoDone:"Démo terminée, besoin fermé.",
     excluded:"Personnes non prévenues", canGive:"Oui, je peux donner", notThisTime:"Pas cette fois" },
-  ar: { dispatch:"لوحة التحكم", appeals:"النداءات", toVerify:"للتحقق", newAppeal:"نداء جديد", donors:"المتبرعون", donorSpace:"فضاء المتبرع", audit:"سجل التدقيق",
+  ar: { dispatch:"لوحة التحكم", appeals:"النداءات", toVerify:"للتحقق", newAppeal:"نداء جديد", donors:"المتبرعون", rewards:"المكافآت", donorSpace:"فضاء المتبرع", audit:"سجل التدقيق",
     brandSub:"تنسيق التبرع بالدم، الدار البيضاء", synthetic:"بيانات تجريبية، عرض FORWARD",
     h1:(n)=> n>0?`${n} نداء كيتسنى إنسان يتحقق منو.`:"لا نداء في الانتظار.",
     lede:"حتى حاجة ما كتنتشر قبل التحقق. من بعد، موجات موجهة لمتبرعين متوافقين، على قد الحاجة اللي بقات، ماشي مجموعة ديال 240 شخص.",
@@ -317,8 +317,9 @@ export default function Page() {
           <button aria-current={view === "appeals" ? "page" : undefined} className={view === "appeals" ? "on" : ""} onClick={() => navTo("appeals")}><span className="navLabel"><i className="navNum">02</i>{t.appeals}</span> {s.pendingVerification > 0 && <span className="count">{s.pendingVerification}</span>}</button>
           <button aria-current={view === "new" ? "page" : undefined} className={view === "new" ? "on" : ""} onClick={() => navTo("new")}><span className="navLabel"><i className="navNum">03</i>+ {t.newAppeal}</span></button>
           <button aria-current={view === "donors" ? "page" : undefined} className={view === "donors" ? "on" : ""} onClick={() => navTo("donors")}><span className="navLabel"><i className="navNum">04</i>{t.donors}</span></button>
-          <button aria-current={view === "donor" ? "page" : undefined} className={view === "donor" ? "on" : ""} onClick={() => navTo("donor")}><span className="navLabel"><i className="navNum">05</i>{t.donorSpace}</span></button>
-          <button aria-current={view === "audit" ? "page" : undefined} className={view === "audit" ? "on" : ""} onClick={() => navTo("audit")}><span className="navLabel"><i className="navNum">06</i>{t.audit}</span></button>
+          <button aria-current={view === "rewards" ? "page" : undefined} className={view === "rewards" ? "on" : ""} onClick={() => navTo("rewards")}><span className="navLabel"><i className="navNum">05</i>🏆 {t.rewards}</span></button>
+          <button aria-current={view === "donor" ? "page" : undefined} className={view === "donor" ? "on" : ""} onClick={() => navTo("donor")}><span className="navLabel"><i className="navNum">06</i>{t.donorSpace}</span></button>
+          <button aria-current={view === "audit" ? "page" : undefined} className={view === "audit" ? "on" : ""} onClick={() => navTo("audit")}><span className="navLabel"><i className="navNum">07</i>{t.audit}</span></button>
         </nav>
         <div className="authBlock" data-tour="auth">
           {user ? (
@@ -493,6 +494,7 @@ export default function Page() {
         {view === "new" && <div data-tour="newAppeal"><NewAppeal act={act} busy={busy} done={(j) => { if (j) { setSelectedId(j.appeals[0].id); setView("appeal"); } }} /></div>}
 
         {view === "donors" && <Donors data={data} act={act} busy={busy} />}
+        {view === "rewards" && <RewardsView data={data} lang={lang} role={role} user={user} act={act} busy={busy} onAuthOpen={() => setAuthOpen(true)} />}
         {view === "donor" && <DonorMobile data={data} t={t} lang={lang} role={role} user={user} act={act} busy={busy} onStartDemo={startDemo} onAuthOpen={() => setAuthOpen(true)} />}
         {view === "audit" && (
           <>
@@ -965,6 +967,117 @@ function Donors({ data, act, busy }) {
           </div>
           <button className="btn" disabled={busy}>Inscrire au registre</button>
         </form>
+      </div>
+    </>
+  );
+}
+
+function RewardsView({ data, lang, role, user, act, busy, onAuthOpen }) {
+  const board = data.scoreboard || [];
+  const rewards = data.rewards || [];
+  const redemptions = data.redemptions || [];
+  const defaultDonor = (user?.role === "donor"
+    ? board.find((d) => d.name === user.name || d.bloodType === user.bloodType)
+    : board[0]) || board[0];
+  const [selectedDonorId, setSelectedDonorId] = useState(defaultDonor?.id || "");
+  const activeDonor = board.find((d) => d.id === selectedDonorId) || defaultDonor;
+
+  return (
+    <>
+      <div className="topbar">
+        <div>
+          <h1>🏆 Classement &amp; Récompenses</h1>
+          <p className="lede">Chaque don vérifié rapporte 100 points. Échangez vos points contre des bilans gratuits, bons de transport ou scanners médicaux chez nos partenaires.</p>
+        </div>
+      </div>
+
+      <div className="grid2">
+        <div className="panel">
+          <h2>Classement des donneurs</h2>
+          <p className="sub">Points calculés selon les dons effectués et la réactivité.</p>
+          <table>
+            <thead>
+              <tr><th>Rang</th><th>Donneur</th><th>Dons</th><th className="num">Points</th></tr>
+            </thead>
+            <tbody>
+              {board.map((d, idx) => (
+                <tr key={d.id}>
+                  <td><span className={`rankBadge${idx < 3 ? ` top${idx + 1}` : ""}`}>{idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `#${idx + 1}`}</span></td>
+                  <td>
+                    <div className="who">
+                      <span className="avatar">{initials(d.name)}</span>
+                      <div>
+                        <b>{d.name}</b> <span className="pill red">{d.bloodType}</span>
+                        <div className="meta">{d.area} · {d.availablePoints} pts dispo</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td>{d.donations}</td>
+                  <td className="num"><b>{d.earnedPoints} pts</b></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="belowSide">
+          <div className="panel">
+            <h2>Avantages &amp; Bons gratuits</h2>
+            {activeDonor && (
+              <div className="field" style={{ marginTop: 10 }}>
+                <label htmlFor="rwdDonor">Donneur sélectionné ({activeDonor.availablePoints} pts disponibles)</label>
+                {role === "coordinator" ? (
+                  <select id="rwdDonor" value={activeDonor.id} onChange={(e) => setSelectedDonorId(e.target.value)}>
+                    {board.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.bloodType}) — {d.availablePoints} pts</option>)}
+                  </select>
+                ) : (
+                  <p className="sub" style={{ marginBottom: 6 }}><b>{activeDonor.name}</b> · {activeDonor.availablePoints} points disponibles</p>
+                )}
+              </div>
+            )}
+            <div className="rewardsList">
+              {rewards.map((r) => {
+                const canAfford = activeDonor && activeDonor.availablePoints >= r.cost;
+                return (
+                  <div className="rewardCard" key={r.id}>
+                    <div>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                        <b>{lang === "ar" ? r.titleAr : r.title}</b>
+                        <span className="pill green">{r.badge}</span>
+                      </div>
+                      <small className="meta">{r.partner}</small>
+                    </div>
+                    <div className="rewardRight">
+                      <b>{r.cost} pts</b>
+                      {role === "coordinator" || role === "donor" ? (
+                        <button className="btn red small" disabled={busy || !canAfford}
+                          onClick={() => act({ action: "redeem", donorId: activeDonor.id, rewardId: r.id })}>
+                          {canAfford ? "Échanger" : "Pas assez"}
+                        </button>
+                      ) : (
+                        <button className="btn ghost small" onClick={onAuthOpen}>Connexion</button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {redemptions.length > 0 && (
+            <div className="panel">
+              <h2>Bons générés récemment</h2>
+              <ul className="exclusions" style={{ borderTop: 0, marginTop: 8, paddingTop: 0 }}>
+                {redemptions.slice(0, 6).map((v) => (
+                  <li key={v.id}>
+                    <b>{v.rewardTitle}</b> — {v.donorName} ({v.bloodType})
+                    <div className="meta">Bon <span className="code">{v.code}</span> · -{v.cost} pts · {ago(v.at)}</div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
       </div>
     </>
   );

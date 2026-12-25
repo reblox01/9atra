@@ -5177,3 +5177,42 @@ textarea {
     order: 2;
   }
 }
+
+/* ===== Scoreboard & Rewards ===== */
+.rankBadge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 13px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.rankBadge.top1 { background: #fef3c7; border-color: #f59e0b; }
+.rankBadge.top2 { background: #f3f4f6; border-color: #9ca3af; }
+.rankBadge.top3 { background: #ffedd5; border-color: #fb923c; }
+.rewardsList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--f-13);
+  margin-top: var(--f-13);
+}
+.rewardCard {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--f-13);
+  padding: var(--f-13);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.rewardRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex: none;
+}

@@ -51,4 +51,6 @@ export const api = {
     request("/api/action", { method: "POST", body: { action: "reply", appealId, donorId, reply } }),
   toggleAvailability: (donorId) =>
     request("/api/action", { method: "POST", body: { action: "toggleDonor", donorId } }),
+  redeemReward: (donorId, rewardId) =>
+    request("/api/action", { method: "POST", body: { action: "redeem", donorId, rewardId } }),
 };

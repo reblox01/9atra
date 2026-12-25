@@ -54,6 +54,13 @@ const T = {
     arrivedMsg: "Arrivée enregistrée. Merci pour votre don.",
     logout: "Déconnexion",
     whyPicked: "Pourquoi vous :",
+    tabAlerts: "Alertes",
+    tabRewards: "Récompenses",
+    boardTitle: "Classement des donneurs",
+    rewardsTitle: "Avantages gratuits",
+    redeem: "Échanger",
+    notEnough: "Pas assez",
+    vouchersTitle: "Mes bons obtenus",
   },
   ar: {
     title: "قطرة · المتبرع",
@@ -75,6 +82,13 @@ const T = {
     arrivedMsg: "تم تسجيل الوصول. شكرا على تبرعك.",
     logout: "خروج",
     whyPicked: "علاش نتا:",
+    tabAlerts: "التنبيهات",
+    tabRewards: "المكافآت",
+    boardTitle: "ترتيب المتبرعين",
+    rewardsTitle: "امتيازات مجانية",
+    redeem: "استبدال",
+    notEnough: "غير كاف",
+    vouchersTitle: "قسائمي",
   },
 };
 
@@ -95,6 +109,10 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [donorProfile, setDonorProfile] = useState(null);
   const [alerts, setAlerts] = useState([]);
+  const [scoreboard, setScoreboard] = useState([]);
+  const [rewards, setRewards] = useState([]);
+  const [redemptions, setRedemptions] = useState([]);
+  const [tab, setTab] = useState("alerts");
   const [serverInput, setServerInput] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -111,6 +129,9 @@ export default function App() {
       setUser(res.user);
       setDonorProfile(res.donorProfile);
       setAlerts(res.alerts || []);
+      setScoreboard(res.scoreboard || []);
+      setRewards(res.rewards || []);
+      setRedemptions(res.redemptions || []);
       setError("");
 
       for (const a of res.alerts || []) {
@@ -209,6 +230,20 @@ export default function App() {
     setBusy(true);
     try {
       await api.toggleAvailability(donorProfile.id);
+      await syncAlerts(false);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRedeem = async (rewardId) => {
+    if (!donorProfile) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api.redeemReward(donorProfile.id, rewardId);
       await syncAlerts(false);
     } catch (e) {
       setError(e.message);
@@ -340,6 +375,11 @@ export default function App() {
                     <Text style={styles.profileMeta}>
                       {user.area || "Casablanca"} · {pushStatus || "Connecté"}
                     </Text>
+                    {donorProfile && (
+                      <Text style={styles.ptsMeta}>
+                        🏆 {donorProfile.availablePoints ?? 0} pts dispo ({donorProfile.donations ?? 0} dons)
+                      </Text>
+                    )}
                   </View>
                   <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
                     <Text style={styles.logoutTxt}>{t.logout}</Text>
@@ -361,7 +401,77 @@ export default function App() {
                 )}
               </View>
 
-              {alerts.length === 0 ? (
+              <View style={styles.tabRow}>
+                <TouchableOpacity
+                  style={[styles.tabBtn, tab === "alerts" && styles.tabBtnOn]}
+                  onPress={() => setTab("alerts")}
+                >
+                  <Text style={[styles.tabTxt, tab === "alerts" && styles.tabTxtOn]}>
+                    🔔 {t.tabAlerts} ({alerts.length})
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.tabBtn, tab === "rewards" && styles.tabBtnOn]}
+                  onPress={() => setTab("rewards")}
+                >
+                  <Text style={[styles.tabTxt, tab === "rewards" && styles.tabTxtOn]}>
+                    🏆 {t.tabRewards}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {tab === "rewards" ? (
+                <>
+                  <View style={styles.card}>
+                    <Text style={styles.h2}>{t.rewardsTitle}</Text>
+                    {rewards.map((r) => {
+                      const canAfford = (donorProfile?.availablePoints ?? 0) >= r.cost;
+                      return (
+                        <View key={r.id} style={styles.rewardRow}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.rewardTitle}>{lang === "ar" ? r.titleAr : r.title}</Text>
+                            <Text style={styles.rewardMeta}>{r.partner} · {r.cost} pts</Text>
+                          </View>
+                          <TouchableOpacity
+                            style={[styles.redeemBtn, !canAfford && styles.redeemBtnOff]}
+                            disabled={busy || !canAfford}
+                            onPress={() => handleRedeem(r.id)}
+                          >
+                            <Text style={[styles.redeemTxt, !canAfford && styles.redeemTxtOff]}>
+                              {canAfford ? t.redeem : t.notEnough}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      );
+                    })}
+                  </View>
+
+                  {redemptions.length > 0 && (
+                    <View style={styles.card}>
+                      <Text style={styles.h2}>{t.vouchersTitle}</Text>
+                      {redemptions.map((v) => (
+                        <View key={v.id} style={styles.boardRow}>
+                          <Text style={styles.rewardTitle}>{v.rewardTitle}</Text>
+                          <Text style={styles.codeTxt}>{v.code}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
+                  <View style={styles.card}>
+                    <Text style={styles.h2}>{t.boardTitle}</Text>
+                    {scoreboard.map((d, idx) => (
+                      <View key={d.id} style={styles.boardRow}>
+                        <Text style={styles.boardRank}>
+                          {idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `#${idx + 1}`}
+                        </Text>
+                        <Text style={styles.boardName}>{d.name} ({d.bloodType})</Text>
+                        <Text style={styles.boardPts}>{d.earnedPoints} pts</Text>
+                      </View>
+                    ))}
+                  </View>
+                </>
+              ) : alerts.length === 0 ? (
                 <View style={styles.emptyCard}>
                   <Text style={styles.emptyTitle}>{t.noAlertsTitle}</Text>
                   <Text style={styles.emptyBody}>{t.noAlertsBody}</Text>
@@ -574,4 +684,43 @@ const styles = StyleSheet.create({
   btnStack: { gap: F.s8, marginTop: F.s5 },
   okBox: { backgroundColor: C.greenPale, borderRadius: F.s13, padding: F.s13 },
   okTxt: { color: C.green, fontWeight: "700", fontSize: 14 },
+  ptsMeta: { fontSize: 13, fontWeight: "800", color: C.redDeep, marginTop: 3 },
+  tabRow: { flexDirection: "row", gap: F.s8 },
+  tabBtn: {
+    flex: 1,
+    backgroundColor: C.sheet,
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: F.s13,
+    paddingVertical: F.s13,
+    alignItems: "center",
+  },
+  tabBtnOn: { backgroundColor: C.ink, borderColor: C.ink },
+  tabTxt: { fontSize: 14, fontWeight: "700", color: C.ink },
+  tabTxtOn: { color: C.sheet },
+  rewardRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: F.s13,
+    paddingVertical: F.s13,
+    borderTopWidth: 1,
+    borderTopColor: C.line,
+  },
+  rewardTitle: { fontSize: 15, fontWeight: "700", color: C.ink },
+  rewardMeta: { fontSize: 12.5, color: C.muted, marginTop: 2 },
+  redeemBtn: { backgroundColor: C.red, borderRadius: F.s8, paddingHorizontal: F.s13, paddingVertical: F.s8 },
+  redeemBtnOff: { backgroundColor: C.panel, borderWidth: 1, borderColor: C.line },
+  redeemTxt: { color: "#fff6f2", fontWeight: "800", fontSize: 13 },
+  redeemTxtOff: { color: C.muted },
+  boardRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: F.s13,
+    paddingVertical: F.s8 + 2,
+    borderTopWidth: 1,
+    borderTopColor: C.line,
+  },
+  boardRank: { width: 30, fontSize: 15, fontWeight: "800", color: C.ink },
+  boardName: { flex: 1, fontSize: 14, fontWeight: "700", color: C.ink },
+  boardPts: { fontSize: 14, fontWeight: "800", color: C.redDeep },
 });
