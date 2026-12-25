@@ -2,6 +2,7 @@ import { store, stateView } from "../../../lib/platform.mjs";
 import { currentUser } from "../../../lib/auth.mjs";
 import { readJson, rateLimited } from "../../../lib/guard.mjs";
 import { donorNotifications, registerPushToken, unregisterPushToken } from "../../../lib/notifications.mjs";
+import { getAiInsights, aiRewardRecommendation } from "../../../lib/ai.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,8 @@ export async function GET(req) {
   const view = stateView(s);
   const alerts = donorNotifications(s, user);
   const matchingDonor = view.scoreboard.find((d) => d.name === user.name || (user.bloodType && d.bloodType === user.bloodType)) || null;
+  const insights = await getAiInsights(s);
+  const aiRecommendation = aiRewardRecommendation(insights, matchingDonor, view.rewards);
   return Response.json({
     user,
     donorProfile: matchingDonor,
@@ -21,6 +24,7 @@ export async function GET(req) {
     scoreboard: view.scoreboard.slice(0, 10),
     rewards: view.rewards,
     redemptions: (view.redemptions || []).filter((r) => !matchingDonor || r.donorId === matchingDonor.id).slice(0, 10),
+    aiRecommendation,
     serverTime: Date.now(),
   });
 }

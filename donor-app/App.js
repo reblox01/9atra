@@ -112,6 +112,7 @@ export default function App() {
   const [scoreboard, setScoreboard] = useState([]);
   const [rewards, setRewards] = useState([]);
   const [redemptions, setRedemptions] = useState([]);
+  const [aiRec, setAiRec] = useState(null);
   const [tab, setTab] = useState("alerts");
   const [serverInput, setServerInput] = useState("");
   const [email, setEmail] = useState("");
@@ -132,6 +133,7 @@ export default function App() {
       setScoreboard(res.scoreboard || []);
       setRewards(res.rewards || []);
       setRedemptions(res.redemptions || []);
+      setAiRec(res.aiRecommendation || null);
       setError("");
 
       for (const a of res.alerts || []) {
@@ -422,14 +424,28 @@ export default function App() {
 
               {tab === "rewards" ? (
                 <>
+                  {aiRec && (
+                    <View style={styles.aiCard}>
+                      <Text style={styles.aiTitle}>
+                        ⭐ {lang === "ar" ? aiRec.recommendedTitleAr : aiRec.recommendedTitle}
+                      </Text>
+                      <Text style={styles.aiBody}>
+                        {aiRec.bonusLabel ? `${aiRec.bonusLabel}\n` : ""}
+                        {lang === "ar" ? aiRec.reasonAr : aiRec.reason}
+                      </Text>
+                    </View>
+                  )}
                   <View style={styles.card}>
                     <Text style={styles.h2}>{t.rewardsTitle}</Text>
                     {rewards.map((r) => {
                       const canAfford = (donorProfile?.availablePoints ?? 0) >= r.cost;
+                      const isPick = aiRec?.recommendedRewardId === r.id;
                       return (
                         <View key={r.id} style={styles.rewardRow}>
                           <View style={{ flex: 1 }}>
-                            <Text style={styles.rewardTitle}>{lang === "ar" ? r.titleAr : r.title}</Text>
+                            <Text style={styles.rewardTitle}>
+                              {isPick ? "⭐ " : ""}{lang === "ar" ? r.titleAr : r.title}
+                            </Text>
                             <Text style={styles.rewardMeta}>{r.partner} · {r.cost} pts</Text>
                           </View>
                           <TouchableOpacity
@@ -723,4 +739,14 @@ const styles = StyleSheet.create({
   boardRank: { width: 30, fontSize: 15, fontWeight: "800", color: C.ink },
   boardName: { flex: 1, fontSize: 14, fontWeight: "700", color: C.ink },
   boardPts: { fontSize: 14, fontWeight: "800", color: C.redDeep },
+  aiCard: {
+    backgroundColor: C.amberPale,
+    borderRadius: F.s21,
+    padding: F.s21,
+    borderWidth: 1,
+    borderColor: "#f59e0b",
+    gap: F.s5,
+  },
+  aiTitle: { fontSize: 16, fontWeight: "800", color: C.ink },
+  aiBody: { fontSize: 13.5, color: C.muted, lineHeight: 20 },
 });

@@ -494,7 +494,7 @@ export default function Page() {
         {view === "new" && <div data-tour="newAppeal"><NewAppeal act={act} busy={busy} done={(j) => { if (j) { setSelectedId(j.appeals[0].id); setView("appeal"); } }} /></div>}
 
         {view === "donors" && <Donors data={data} act={act} busy={busy} />}
-        {view === "rewards" && <RewardsView data={data} lang={lang} role={role} user={user} act={act} busy={busy} onAuthOpen={() => setAuthOpen(true)} />}
+        {view === "rewards" && <RewardsView data={data} aiData={aiData} lang={lang} role={role} user={user} act={act} busy={busy} onAuthOpen={() => setAuthOpen(true)} />}
         {view === "donor" && <DonorMobile data={data} t={t} lang={lang} role={role} user={user} act={act} busy={busy} onStartDemo={startDemo} onAuthOpen={() => setAuthOpen(true)} />}
         {view === "audit" && (
           <>
@@ -972,7 +972,7 @@ function Donors({ data, act, busy }) {
   );
 }
 
-function RewardsView({ data, lang, role, user, act, busy, onAuthOpen }) {
+function RewardsView({ data, aiData, lang, role, user, act, busy, onAuthOpen }) {
   const board = data.scoreboard || [];
   const rewards = data.rewards || [];
   const redemptions = data.redemptions || [];
@@ -981,6 +981,14 @@ function RewardsView({ data, lang, role, user, act, busy, onAuthOpen }) {
     : board[0]) || board[0];
   const [selectedDonorId, setSelectedDonorId] = useState(defaultDonor?.id || "");
   const activeDonor = board.find((d) => d.id === selectedDonorId) || defaultDonor;
+  const forecast = activeDonor && (aiData?.forecasts || []).find((f) => f.bloodType === activeDonor.bloodType);
+  const bonusMult = forecast?.risk === "critique" ? 1.5 : forecast?.risk === "élevé" ? 1.25 : 1;
+  const affordable = activeDonor ? rewards.filter((r) => activeDonor.availablePoints >= r.cost) : [];
+  const aiPick = activeDonor && (
+    (activeDonor.distanceKm >= 4 && affordable.find((r) => r.id === "r2"))
+    || affordable[affordable.length - 1]
+    || rewards[0]
+  );
 
   return (
     <>
@@ -1035,6 +1043,19 @@ function RewardsView({ data, lang, role, user, act, busy, onAuthOpen }) {
                 )}
               </div>
             )}
+            {activeDonor && aiPick && (
+              <div className="flags" style={{ marginBottom: 13 }}>
+                <b>⭐ Recommandé pour {activeDonor.name} : {lang === "ar" ? aiPick.titleAr : aiPick.title}</b>
+                <span style={{ fontSize: 13 }}>
+                  {bonusMult > 1 ? `⚡ Bonus IA x${bonusMult} actif (${activeDonor.bloodType} en pénurie ${forecast.risk}). ` : ""}
+                  {activeDonor.availablePoints >= aiPick.cost
+                    ? (activeDonor.distanceKm >= 4 && aiPick.id === "r2"
+                      ? `À ${activeDonor.distanceKm} km du centre, ce bon couvre votre trajet.`
+                      : "Meilleur avantage santé débloqué avec vos points actuels.")
+                    : `Plus que ${aiPick.cost - activeDonor.availablePoints} pts pour le débloquer.`}
+                </span>
+              </div>
+            )}
             <div className="rewardsList">
               {rewards.map((r) => {
                 const canAfford = activeDonor && activeDonor.availablePoints >= r.cost;
@@ -1044,6 +1065,7 @@ function RewardsView({ data, lang, role, user, act, busy, onAuthOpen }) {
                       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                         <b>{lang === "ar" ? r.titleAr : r.title}</b>
                         <span className="pill green">{r.badge}</span>
+                        {aiPick?.id === r.id && <span className="aiBadge">⭐ Recommandé</span>}
                       </div>
                       <small className="meta">{r.partner}</small>
                     </div>
