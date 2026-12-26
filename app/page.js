@@ -5,19 +5,19 @@ const MapPanel = dynamic(() => import("./MapPanel"), { ssr: false, loading: () =
 import QrCode from "./QrCode";
 import Tour from "./components/Tour.jsx";
 import AuthModal from "./components/AuthModal.jsx";
-import { NumberTicker, Marquee, ShimmerButton, SpotlightCard } from "./components/magic.jsx";
+import { NumberTicker, ShimmerButton, SpotlightCard } from "./components/magic.jsx";
 import { Avatar, Badge } from "./components/ui.jsx";
 
 const T = {
-  fr: { dispatch:"Dispatch", appeals:"Appels", toVerify:"à vérifier", newAppeal:"Nouvel appel", donors:"Donneurs", donorSpace:"Espace donneur", audit:"Journal d'audit",
-    brandSub:"Dispatch don de sang, Casablanca", synthetic:"Données synthétiques, démo FORWARD",
-    h1:(n)=> n>1?`${n} appels attendent un humain.`:n===1?"1 appel attend un humain.":"Aucun appel en attente.",
-    lede:"Rien ne circule avant vérification. Ensuite, des vagues ciblées de donneurs compatibles, dimensionnées au besoin restant, pas un groupe de 240 personnes.",
-    cta:"Structurer un appel reçu", kpiActive:"Appels actifs", kpiUnits:"Unités encore cherchées", kpiDonors:"Donneurs éligibles", kpiAlerts:"Alertes envoyées",
-    queue:"File de dispatch", queueSub:"Sélectionnez un appel, la carte et l'inspecteur suivent.", inspector:"Appel sélectionné", openDetail:"Ouvrir le détail",
-    launchDemo:"Lancer démo", nextStep:"Étape suivante", restartDemo:"Recommencer la démo", demoDone:"Démo terminée, appel clôturé.",
-    excluded:"Non alertés, et pourquoi", canGive:"Je peux donner", notThisTime:"Pas cette fois" },
-  ar: { dispatch:"لوحة التحكم", appeals:"النداءات", toVerify:"للتحقق", newAppeal:"نداء جديد", donors:"المتبرعون", donorSpace:"فضاء المتبرع", audit:"سجل التدقيق",
+  fr: { dispatch:"Accueil", appeals:"Besoins", toVerify:"à vérifier", newAppeal:"Nouveau besoin", donors:"Donneurs", rewards:"Récompenses", donorSpace:"Mon espace", audit:"Historique",
+    brandSub:"Aide au don de sang · Casablanca", synthetic:"Mode démo (données d'essai)",
+    h1:(n)=> n>1?`${n} demandes attendent une vérification.`:n===1?"1 demande attend une vérification.":"Aucune demande en attente.",
+    lede:"On vérifie d'abord l'hôpital. Ensuite, on prévient seulement les donneurs compatibles et proches.",
+    cta:"Ajouter un besoin de sang", kpiActive:"Besoins en cours", kpiUnits:"Poches cherchées", kpiDonors:"Donneurs prêts", kpiAlerts:"Personnes prévenues",
+    queue:"Besoins en cours", queueSub:"Touchez une carte pour voir les détails et la carte.", inspector:"Détail du besoin", openDetail:"Voir tout",
+    launchDemo:"Lancer la démo", nextStep:"Étape suivante", restartDemo:"Recommencer", demoDone:"Démo terminée, besoin fermé.",
+    excluded:"Personnes non prévenues", canGive:"Oui, je peux donner", notThisTime:"Pas cette fois" },
+  ar: { dispatch:"لوحة التحكم", appeals:"النداءات", toVerify:"للتحقق", newAppeal:"نداء جديد", donors:"المتبرعون", rewards:"المكافآت", donorSpace:"فضاء المتبرع", audit:"سجل التدقيق",
     brandSub:"تنسيق التبرع بالدم، الدار البيضاء", synthetic:"بيانات تجريبية، عرض FORWARD",
     h1:(n)=> n>0?`${n} نداء كيتسنى إنسان يتحقق منو.`:"لا نداء في الانتظار.",
     lede:"حتى حاجة ما كتنتشر قبل التحقق. من بعد، موجات موجهة لمتبرعين متوافقين، على قد الحاجة اللي بقات، ماشي مجموعة ديال 240 شخص.",
@@ -66,8 +66,10 @@ const initials = (n) => n.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpp
 
 export default function Page() {
   const [data, setData] = useState(null);
+  const [aiData, setAiData] = useState(null);
   const [view, setView] = useState("dispatch");
   const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
   const [demoAccounts, setDemoAccounts] = useState([]);
   const [authOpen, setAuthOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
@@ -79,8 +81,45 @@ export default function Page() {
   const [filter, setFilter] = useState("active");
   const [now, setNow] = useState(Date.now());
   const [lang, setLang] = useState("fr");
+  const [darkMode, setDarkMode] = useState(false);
+  const [voiceMode, setVoiceMode] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceNote, setVoiceNote] = useState("");
   const t = T[lang];
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("9atra-theme") === "dark") setDarkMode(true);
+      if (localStorage.getItem("9atra-a11y") === "1") setVoiceMode(true);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = darkMode ? "dark" : "light";
+    try { localStorage.setItem("9atra-theme", darkMode ? "dark" : "light"); } catch {}
+  }, [darkMode]);
+  useEffect(() => {
+    document.documentElement.dataset.a11y = voiceMode ? "true" : "false";
+    try { localStorage.setItem("9atra-a11y", voiceMode ? "1" : "0"); } catch {}
+  }, [voiceMode]);
+
+  const speak = useCallback((text) => {
+    if (!text) return;
+    setVoiceNote(text);
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = lang === "ar" ? "ar-MA" : "fr-FR";
+      u.rate = 1.0;
+      window.speechSynthesis.speak(u);
+    } catch {}
+  }, [lang]);
+
+  const stopSpeaking = useCallback(() => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  }, []);
 
   const [loadError, setLoadError] = useState("");
   const load = useCallback(async () => {
@@ -92,8 +131,11 @@ export default function Page() {
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    fetch("/api/auth").then((r) => r.json()).then((j) => { setUser(j.user); setDemoAccounts(j.demoAccounts || []); }).catch(() => {});
-    if (!localStorage.getItem("9atra-tour-seen")) setTourOpen(true);
+    fetch("/api/ai", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((j) => { if (j) setAiData(j); }).catch(() => {});
+  }, [data?.appeals?.length, data?.donors?.length]);
+  useEffect(() => {
+    fetch("/api/auth").then((r) => r.json()).then((j) => { setUser(j.user); setDemoAccounts(j.demoAccounts || []); setAuthReady(true); }).catch(() => setAuthReady(true));
+    try { if (!localStorage.getItem("9atra-tour-seen")) setTourOpen(true); } catch {}
   }, []);
   const closeTour = () => { setTourOpen(false); try { localStorage.setItem("9atra-tour-seen", "1"); } catch {} };
   const navTo = (v) => { setView(v); setMenuOpen(false); };
@@ -162,6 +204,22 @@ export default function Page() {
         </div>
       </aside>
       <section className="sheet">
+        <div className="srOnly" aria-live="polite">{voiceNote}</div>
+        {voiceMode && (
+          <div className="voiceBar" role="region" aria-label="Assistant vocal IA pour malvoyants">
+            <div>
+              <b>🔊 Assistant Vocal IA (Mode Malvoyant)</b>
+              <small>Lecture vocale du dispatch, des prévisions IA et navigation mains libres.</small>
+            </div>
+            <div className="voiceBtns">
+              <button type="button" className="btn red small" onClick={readAiSummary}>▶ Lire le résumé IA</button>
+              <button type="button" className="btn small" onClick={listenVoice} disabled={listening}>
+                {listening ? "🎙️ Écoute…" : "🎤 Commande vocale"}
+              </button>
+              <button type="button" className="btn ghost small" onClick={stopSpeaking}>⏹ Stop</button>
+            </div>
+          </div>
+        )}
         <p className="pitchLine">Un appel vérifié par un humain. Des donneurs ciblés en vagues. Zéro diffusion inutile.</p>
         <div className="skel skelTitle" />
         <div className="kpis" data-tour="kpis">{[0,1,2,3].map((i) => <div className="kpi" key={i}><div className="skel skelKpi" /></div>)}</div>
@@ -181,6 +239,43 @@ export default function Page() {
   const startDemo = async () => { const j = await act({ action: "demoStart" }); if (j) { setSelectedId("a1"); setView("dispatch"); } };
   const nextDemo = async () => { const j = await act({ action: "demoNext" }); if (j) { setSelectedId("a1"); setView("dispatch"); } };
 
+  const readAiSummary = () => {
+    const critical = (aiData?.forecasts || []).filter((f) => f.risk === "critique").map((f) => f.bloodType).join(", ");
+    const selText = sel
+      ? `Appel sélectionné : ${sel.bloodType} à ${sel.hospital}, ${sel.remaining} unités restantes, statut ${STATUS[sel.status]?.[0] || sel.status}.`
+      : "Aucun appel sélectionné.";
+    const summary = lang === "ar"
+      ? `مرحبا في قطرة. كاين ${s.activeAppeals} نداءات نشطة و ${s.pendingVerification} للتحقق، و ${s.unitsStillNeeded} وحدات مطلوبة.`
+      : `9atra Dispatch. ${s.activeAppeals} appels actifs, dont ${s.pendingVerification} à vérifier, pour ${s.unitsStillNeeded} unités encore cherchées et ${s.eligibleDonors} donneurs éligibles. ${selText} ${critical ? `Alerte IA pénurie critique sur les groupes : ${critical}.` : ""}`;
+    speak(summary);
+  };
+
+  const listenVoice = () => {
+    const SR = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!SR) {
+      speak(lang === "ar" ? "المتصفح لا يدعم الأوامر الصوتية." : "La reconnaissance vocale n'est pas supportée sur ce navigateur.");
+      return;
+    }
+    const rec = new SR();
+    rec.lang = lang === "ar" ? "ar-MA" : "fr-FR";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    setListening(true);
+    rec.onresult = (ev) => {
+      const cmd = (ev.results[0]?.[0]?.transcript || "").toLowerCase();
+      if (cmd.includes("nouvel") || cmd.includes("appel")) { setView("new"); speak("Ouverture de Nouvel appel."); }
+      else if (cmd.includes("donneur")) { setView("donors"); speak("Ouverture du registre des donneurs."); }
+      else if (cmd.includes("journal") || cmd.includes("audit")) { setView("audit"); speak("Ouverture du journal d'audit."); }
+      else if (cmd.includes("sombre") || cmd.includes("dark")) { setDarkMode((d) => !d); speak("Thème basculé."); }
+      else if (cmd.includes("résumé") || cmd.includes("lire")) { readAiSummary(); }
+      else if (cmd.includes("dispatch") || cmd.includes("accueil")) { setView("dispatch"); speak("Retour au dispatch."); }
+      else { speak(`Commande entendue : ${cmd}. Dites par exemple : lire le résumé, nouvel appel, donneurs, journal, ou mode sombre.`); }
+    };
+    rec.onerror = () => setListening(false);
+    rec.onend = () => setListening(false);
+    rec.start();
+  };
+
   return (
     <main className="shell" dir={lang === "ar" ? "rtl" : "ltr"} lang={lang}>
       <aside className="side">
@@ -198,29 +293,44 @@ export default function Page() {
         {menuOpen && <button type="button" className="menuBackdrop" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} />}
         <div className={`sidePanel${menuOpen ? " open" : ""}`} id="sidePanel">
         <span className="syntheticBadge">{t.synthetic}</span>
-        <div className="langToggle" role="group" aria-label="Langue / اللغة">
-          <button className={lang === "fr" ? "on" : ""} aria-pressed={lang === "fr"} onClick={() => setLang("fr")}>FR</button>
-          <button className={lang === "ar" ? "on" : ""} aria-pressed={lang === "ar"} onClick={() => setLang("ar")}>العربية</button>
+        <div className="modeToggles" role="group" aria-label="Langue, thème et voix">
+          <button type="button" className="iconToggle" onClick={() => setLang((l) => l === "fr" ? "ar" : "fr")}
+            aria-label={lang === "fr" ? "Passer en arabe" : "Passer en français"} title="FR / العربية">
+            {lang === "fr" ? "العربية" : "FR"}
+          </button>
+          <button type="button" className={`iconToggle${darkMode ? " on" : ""}`} aria-pressed={darkMode}
+            onClick={() => setDarkMode((d) => !d)} aria-label="Mode sombre" title="Mode sombre / clair">
+            {darkMode ? "☀️" : "🌙"}
+          </button>
+          <button type="button" className={`iconToggle${voiceMode ? " on" : ""}`} aria-pressed={voiceMode}
+            onClick={() => {
+              const next = !voiceMode;
+              setVoiceMode(next);
+              if (next) speak(lang === "ar" ? "تم تفعيل الوضع الصوتي للمكفوفين." : "Mode vocal IA activé pour les personnes malvoyantes.");
+              else stopSpeaking();
+            }} aria-label="Mode vocal pour malvoyants" title="Mode vocal IA">
+            🔊
+          </button>
         </div>
         <nav className="nav" aria-label="Plateforme">
           <button aria-current={view === "dispatch" ? "page" : undefined} className={view === "dispatch" ? "on" : ""} onClick={() => navTo("dispatch")}><span className="navLabel"><i className="navNum">01</i>{t.dispatch}</span></button>
-          <button aria-current={view === "appeals" ? "page" : undefined} className={view === "appeals" ? "on" : ""} onClick={() => navTo("appeals")}><span className="navLabel"><i className="navNum">02</i>{t.appeals}</span> {s.pendingVerification > 0 && <span className="count">{s.pendingVerification} {t.toVerify}</span>}</button>
-          <button aria-current={view === "new" ? "page" : undefined} className={view === "new" ? "on" : ""} onClick={() => navTo("new")}><span className="navLabel"><i className="navNum">03</i>{t.newAppeal}</span></button>
+          <button aria-current={view === "appeals" ? "page" : undefined} className={view === "appeals" ? "on" : ""} onClick={() => navTo("appeals")}><span className="navLabel"><i className="navNum">02</i>{t.appeals}</span> {s.pendingVerification > 0 && <span className="count">{s.pendingVerification}</span>}</button>
+          <button aria-current={view === "new" ? "page" : undefined} className={view === "new" ? "on" : ""} onClick={() => navTo("new")}><span className="navLabel"><i className="navNum">03</i>+ {t.newAppeal}</span></button>
           <button aria-current={view === "donors" ? "page" : undefined} className={view === "donors" ? "on" : ""} onClick={() => navTo("donors")}><span className="navLabel"><i className="navNum">04</i>{t.donors}</span></button>
-          <button aria-current={view === "donor" ? "page" : undefined} className={view === "donor" ? "on" : ""} onClick={() => navTo("donor")}><span className="navLabel"><i className="navNum">05</i>{t.donorSpace}</span></button>
-          <button aria-current={view === "audit" ? "page" : undefined} className={view === "audit" ? "on" : ""} onClick={() => navTo("audit")}><span className="navLabel"><i className="navNum">06</i>{t.audit}</span></button>
+          <button aria-current={view === "rewards" ? "page" : undefined} className={view === "rewards" ? "on" : ""} onClick={() => navTo("rewards")}><span className="navLabel"><i className="navNum">05</i>🏆 {t.rewards}</span></button>
+          <button aria-current={view === "donor" ? "page" : undefined} className={view === "donor" ? "on" : ""} onClick={() => navTo("donor")}><span className="navLabel"><i className="navNum">06</i>{t.donorSpace}</span></button>
+          <button aria-current={view === "audit" ? "page" : undefined} className={view === "audit" ? "on" : ""} onClick={() => navTo("audit")}><span className="navLabel"><i className="navNum">07</i>{t.audit}</span></button>
         </nav>
         <div className="authBlock" data-tour="auth">
           {user ? (
             <>
-              <div className="userChip"><Avatar name={user.name} /><div><b>{user.name}</b><small>{user.email}</small></div>
-                <Badge tone={user.role === "coordinator" ? "red" : user.role === "donor" ? "green" : ""}>{user.role === "coordinator" ? "Coordinatrice" : user.role === "donor" ? `Donneur ${user.bloodType || ""}` : "Public"}</Badge></div>
-              <button className="btn ghost small" onClick={logout}>Se déconnecter</button>
+              <div className="userChip"><Avatar name={user.name} /><div><b>{user.name}</b><small>{user.role === "coordinator" ? "Coordinatrice" : user.role === "donor" ? `Donneur ${user.bloodType || ""}` : "Public"}</small></div></div>
+              <button className="btn ghost small" onClick={logout}>Sortir</button>
             </>
           ) : (
             <>
-              <p className="authHint">Visiteur public. Connectez-vous pour piloter le dispatch ou répondre comme donneur.</p>
-              <button className="btn red" onClick={() => { setMenuOpen(false); setAuthOpen(true); }}>Se connecter / S'inscrire</button>
+              <p className="authHint">Connectez-vous pour agir.</p>
+              <button className="btn red small" onClick={() => { setMenuOpen(false); setAuthOpen(true); }}>Connexion</button>
             </>
           )}
           <button className="btn ghost small tourBtn" onClick={() => { setMenuOpen(false); setTourOpen(true); }}>◉ Visite guidée</button>
@@ -234,6 +344,22 @@ export default function Page() {
       </aside>
 
       <section className="sheet">
+        <div className="srOnly" aria-live="polite">{voiceNote}</div>
+        {voiceMode && (
+          <div className="voiceBar" role="region" aria-label="Assistant vocal IA pour malvoyants">
+            <div>
+              <b>🔊 Assistant Vocal IA (Mode Malvoyant)</b>
+              <small>Lecture vocale du dispatch, des prévisions IA et navigation mains libres.</small>
+            </div>
+            <div className="voiceBtns">
+              <button type="button" className="btn red small" onClick={readAiSummary}>▶ Lire le résumé IA</button>
+              <button type="button" className="btn small" onClick={listenVoice} disabled={listening}>
+                {listening ? "🎙️ Écoute…" : "🎤 Commande vocale"}
+              </button>
+              <button type="button" className="btn ghost small" onClick={stopSpeaking}>⏹ Stop</button>
+            </div>
+          </div>
+        )}
         {error && <div className="error" role="alert">{error}</div>}
         {view === "dispatch" && (
           <>
@@ -243,7 +369,7 @@ export default function Page() {
                 <h1>{t.h1(s.pendingVerification)}</h1>
                 <p className="lede">{t.lede}</p>
                 <div className="heroBtns">
-                  <ShimmerButton onClick={() => setView("new")}>{t.cta}</ShimmerButton>
+                  <ShimmerButton onClick={() => navTo("new")}>{t.cta}</ShimmerButton>
                   <button className="btn ghost" onClick={() => setTourOpen(true)}>◉ Visite guidée, 1 min</button>
                 </div>
               </div>
@@ -252,7 +378,6 @@ export default function Page() {
                 <div className="heroDropLabel"><b>{s.unitsStillNeeded}</b><span>unités cherchées</span></div>
               </div>
             </div>
-            <Marquee items={["Vérifié par un humain", "Vagues ciblées, jamais 240 personnes", "O- préservé", "Lien public qui se ferme", "Journal d'audit complet", "FR · Darija · العربية"]} />
             <figure className="mobileArt">
               <img src="/images/donation.jpg" alt="Collecte de sang auprès d'un donneur, poche en cours de remplissage" />
               <figcaption><b>Une poche, une personne, un délai.</b><span>Vérifié par un humain, mobilisé en vagues, fermé dès que couvert.</span></figcaption>
@@ -263,22 +388,7 @@ export default function Page() {
               <SpotlightCard className="kpi"><span>{t.kpiDonors}</span><b><NumberTicker value={s.eligibleDonors} /></b><small>sur {s.totalDonors} inscrits au registre</small></SpotlightCard>
               <SpotlightCard className="kpi"><span>{t.kpiAlerts}</span><b><NumberTicker value={s.alertsSent} /></b><small>ciblées, jamais en masse</small></SpotlightCard>
             </div>
-            <div className="metrics" aria-label="Métriques de mobilisation">
-              <div><span>Alertés, accepté, arrivés, donnés</span><b>{s.funnel.alerted} → {s.funnel.accepted} → {s.funnel.arrived} → {s.funnel.donated}</b></div>
-              <div><span>Taux de réponse</span><b>{s.metrics.responseRate ?? "—"}%</b></div>
-              <div><span>Acceptation des alertés</span><b>{s.metrics.acceptanceRate ?? "—"}%</b></div>
-              <div><span>Vérification médiane</span><b>{s.metrics.medianVerifyMinutes ?? "—"} min</b></div>
-              <div><span>Alertes par appel terminé</span><b>{s.metrics.alertsPerFinished ?? "—"}</b></div>
-              <div><span>Expirés / rejetés / doublons</span><b>{s.expiredAppeals} / {s.rejectedAppeals} / {s.duplicatesFlagged}</b></div>
-            </div>
-            <div className="feed" aria-label="Activité récente, journal complet">
-              <div className="feedHead"><span className="pulseDot" aria-hidden="true" /><b>En direct</b>
-                <time>{new Date(now).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} Casa</time></div>
-              <ul>
-                {data.audit.slice(0, 4).map((e) => <li key={e.id}><b>{ago(e.at)}</b><span>{e.detail}</span></li>)}
-              </ul>
-            </div>
-            <div data-tour="demo"><DemoBar demo={data.demo} t={t} lang={lang} role={role} busy={busy} onStart={startDemo} onNext={nextDemo} /></div>
+            <div data-tour="demo"><DemoBar demo={data.demo} t={t} lang={lang} role={role} busy={busy} onStart={startDemo} onNext={nextDemo} onAuthOpen={() => setAuthOpen(true)} /></div>
             <div className="mission" data-tour="mission">
               <div className="pane queuePane">
                 <h2>{t.queue}</h2>
@@ -289,7 +399,7 @@ export default function Page() {
               <div className="pane mapPane">
                 <MapPanel appeals={missionList} donors={data.donors} selected={sel} onOpen={selectAppeal} />
               </div>
-              {sel && <Inspector a={sel} t={t} role={role} busy={busy} act={act} onOpen={openAppeal} />}
+              {sel && <Inspector a={sel} t={t} role={role} busy={busy} act={act} onOpen={openAppeal} onAuthOpen={() => setAuthOpen(true)} aiScores={aiData?.scores} />}
             </div>
             <div className="belowMission">
               <div className="panel">
@@ -315,6 +425,42 @@ export default function Page() {
                 <div className="actions panelFoot">
                   <button className="btn ghost small" disabled={busy || role !== "coordinator"} onClick={() => act({ action: "reset" })}>Réinitialiser la démo</button>
                 </div>
+              </div>
+              <div className="belowSide">
+                <div className="feed" style={{ marginBottom: 0 }} aria-label="Activité récente, journal complet">
+                  <div className="feedHead"><span className="pulseDot" aria-hidden="true" /><b>En direct</b>
+                    <time>{new Date(now).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} Casa</time></div>
+                  <ul>
+                    {data.audit.slice(0, 4).map((e) => <li key={e.id}><b>{ago(e.at)}</b><span>{e.detail}</span></li>)}
+                  </ul>
+                </div>
+                <div className="panel">
+                  <h2>Résumé simple</h2>
+                  <p className="sub">Réponses : {s.funnel.alerted} prévenus → {s.funnel.accepted} oui → {s.funnel.arrived} arrivés → {s.funnel.donated} dons</p>
+                  <div className="metricsCompact" aria-label="Résumé des réponses">
+                    <div><span>Ont répondu</span><b>{s.metrics.responseRate ?? "—"}%</b></div>
+                    <div><span>Ont dit oui</span><b>{s.metrics.acceptanceRate ?? "—"}%</b></div>
+                    <div><span>Temps pour vérifier</span><b>{s.metrics.medianVerifyMinutes ?? "—"} min</b></div>
+                    <div><span>Expirés / refusés / doublons</span><b>{s.expiredAppeals} / {s.rejectedAppeals} / {s.duplicatesFlagged}</b></div>
+                  </div>
+                </div>
+                {aiData?.forecasts?.length > 0 && (
+                  <div className="panel">
+                    <h2>Besoins prévus (7 jours)</h2>
+                    <p className="sub">Estimation automatique pour éviter les manques de sang.</p>
+                    <div className="aiForecastGrid">
+                      {aiData.forecasts.map((f) => (
+                        <div className="aiCell" key={f.bloodType}>
+                          <div>
+                            <b>{f.bloodType}</b>
+                            <small>Demain: {f.tomorrowUnits} poches · 7j: {f.weekUnits}</small>
+                          </div>
+                          <span className={`pill ${f.risk === "critique" ? "red" : f.risk === "élevé" ? "amber" : "green"}`}>{f.risk}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
             <figure className="photoStrip">
@@ -342,12 +488,13 @@ export default function Page() {
         )}
 
         {view === "appeal" && selected && (
-          <AppealDetail a={selected} role={role} busy={busy} act={act} back={() => setView("dispatch")} />
+          <AppealDetail a={selected} role={role} busy={busy} act={act} back={() => setView("dispatch")} aiScores={aiData?.scores} />
         )}
 
         {view === "new" && <div data-tour="newAppeal"><NewAppeal act={act} busy={busy} done={(j) => { if (j) { setSelectedId(j.appeals[0].id); setView("appeal"); } }} /></div>}
 
         {view === "donors" && <Donors data={data} act={act} busy={busy} />}
+        {view === "rewards" && <RewardsView data={data} aiData={aiData} lang={lang} role={role} user={user} act={act} busy={busy} onAuthOpen={() => setAuthOpen(true)} />}
         {view === "donor" && <DonorMobile data={data} t={t} lang={lang} role={role} user={user} act={act} busy={busy} onStartDemo={startDemo} onAuthOpen={() => setAuthOpen(true)} />}
         {view === "audit" && (
           <>
@@ -384,7 +531,7 @@ function UnitsBar({ a }) {
   );
 }
 
-function WaveStepper({ a }) {
+function WaveStepper({ a, aiScores }) {
   if (!a.waveGroups?.length) return (
     <div className="waveStepper emptyWaves"><b>Aucune vague envoyée</b><span>La mobilisation démarre après vérification humaine.</span></div>
   );
@@ -395,7 +542,7 @@ function WaveStepper({ a }) {
           <div className="waveHead"><span className="waveNum">{g.n}</span>
             <b>Vague {g.n}</b><span className={`pill ${g.sent ? "red" : "amber"}`}>{g.sent ? "Envoyée" : "Prochaine, dimensionnée au besoin"}</span></div>
           <ul>{g.donors.map((d) => { const [rl, rc] = REPLY[d.state] || REPLY.waiting; return (
-            <li key={d.id}><span>{d.name} <b>{d.bloodType}</b> · {d.area}</span><span className={`pill ${rc}`}>{rl}</span></li>); })}
+            <li key={d.id}><span>{d.name} <b>{d.bloodType}</b> · {d.area}{aiScores?.[d.id] != null && <span className="aiBadge">⭐ {aiScores[d.id]}%</span>}</span><span className={`pill ${rc}`}>{rl}</span></li>); })}
           </ul>
         </li>
       ))}
@@ -418,11 +565,13 @@ function Exclusions({ a, compact }) {
   );
 }
 
-function DemoBar({ demo, t, lang, role, busy, onStart, onNext }) {
+function DemoBar({ demo, t, lang, role, busy, onStart, onNext, onAuthOpen }) {
   if (!demo) return (
     <div className="demoBar">
       <div><b>Scénario de pitch, déterministe</b><span>Même appel O-, mêmes donneurs, même issue à chaque lancement. Zéro improvisation devant le jury.</span></div>
-      <button className="btn red" disabled={busy || role !== "coordinator"} onClick={onStart}>▶ {t.launchDemo}</button>
+      {role === "coordinator"
+        ? <button className="btn red" disabled={busy} onClick={onStart}>▶ {t.launchDemo}</button>
+        : <button className="btn red" onClick={onAuthOpen}>Se connecter en coordinatrice démo →</button>}
     </div>
   );
   const step = demo.steps[demo.step];
@@ -440,7 +589,7 @@ function DemoBar({ demo, t, lang, role, busy, onStart, onNext }) {
   );
 }
 
-function Inspector({ a, t, role, busy, act, onOpen }) {
+function Inspector({ a, t, role, busy, act, onOpen, onAuthOpen, aiScores }) {
   const [label, cls] = STATUS[a.status];
   return (
     <div className="pane inspector">
@@ -448,16 +597,23 @@ function Inspector({ a, t, role, busy, act, onOpen }) {
       <p className="inspTitle"><b className="inspType">{a.bloodType}</b> {a.hospital}</p>
       <p className="sub">{a.service}, {a.city} · <span className="code">{a.code}</span> · {remainingLabel(a)}</p>
       <UnitsBar a={a} />
-      <WaveStepper a={a} />
+      <WaveStepper a={a} aiScores={aiScores} />
       <div className="actions">
+        {a.status === "pending_verification" && (
+          <button className="btn red" onClick={() => onOpen(a.id)}>Vérifier cet appel →</button>)}
         {a.status === "mobilising" && a.nextWaveSize > 0 && (
           <button className="btn red" disabled={busy || role !== "coordinator"} onClick={() => act({ action: "wave", appealId: a.id })}>
             Envoyer la vague {a.wavesSent + 1} ({a.nextWaveSize})</button>)}
         {a.status === "covered" && (
           <button className="btn red" disabled={busy || role !== "coordinator"} onClick={() => act({ action: "close", appealId: a.id })}>Clôturer, arrêter les partages</button>)}
-        <button className="btn ghost" onClick={() => onOpen(a.id)}>{t.openDetail}</button>
+        {a.status !== "pending_verification" && (
+          <button className="btn ghost" onClick={() => onOpen(a.id)}>{t.openDetail}</button>)}
       </div>
-      {role !== "coordinator" && <p className="sub">Rôle {role}: vagues et clôture réservées au coordinateur.</p>}
+      {role !== "coordinator" && (
+        <p className="sub" style={{ marginTop: 10 }}>
+          Rôle {role} : <button type="button" className="backLink" style={{ marginBottom: 0, textDecoration: "underline" }} onClick={onAuthOpen}>connectez-vous en coordinatrice</button> pour piloter les vagues.
+        </p>
+      )}
       <Exclusions a={a} compact />
       <QrCode path={a.publicPath} size={112} />
     </div>
@@ -528,7 +684,7 @@ function AppealLabel({ a, onOpen, selected }) {
   );
 }
 
-function AppealDetail({ a, role, busy, act, back }) {
+function AppealDetail({ a, role, busy, act, back, aiScores }) {
   const [checks, setChecks] = useState({ hospital: false, typeUnits: false, deadline: false });
   const [reason, setReason] = useState("");
   const [waLang, setWaLang] = useState("fr");
@@ -544,6 +700,7 @@ function AppealDetail({ a, role, busy, act, back }) {
     <>
       <div className="topbar">
         <div>
+          <button type="button" className="backLink" onClick={back}>← Retour au dispatch</button>
           <h1>{a.bloodType}, {a.hospital}</h1>
           <p className="lede">{a.service}, {a.city}. {a.unitsNeeded} unité{a.unitsNeeded > 1 ? "s" : ""} sous {a.deadlineHours} h, {remainingLabel(a)}. Reçu {ago(a.createdAt)} via {a.source}. <span className="code">{a.code}</span></p>
         </div>
@@ -557,7 +714,7 @@ function AppealDetail({ a, role, busy, act, back }) {
       {a.duplicateOf && <div className="flags dupBanner"><b>Doublon possible de {a.duplicateOf}</b><span>Même groupe et même hôpital, ou texte quasi identique. Vérifiez l'appel existant avant toute diffusion, le serveur garde celui-ci bloqué en attente.</span></div>}
       <Funnel f={a.funnel} />
       <UnitsBar a={a} />
-      <WaveStepper a={a} />
+      <WaveStepper a={a} aiScores={aiScores} />
       <div className="grid2">
         <div>
           <h2>Message d'origine</h2>
@@ -644,7 +801,7 @@ function AppealDetail({ a, role, busy, act, back }) {
                   const [rl, rc] = REPLY[d.state];
                   return (
                     <tr key={d.id}>
-                      <td><div className="who"><span className="avatar">{initials(d.name)}</span><div>{d.name} <span className="pill red">{d.bloodType}</span><div className="meta">{d.area}, {d.distanceKm} km, dernier don il y a {d.daysSinceLastDonation} j</div>
+                      <td><div className="who"><span className="avatar">{initials(d.name)}</span><div>{d.name} <span className="pill red">{d.bloodType}</span>{aiScores?.[d.id] != null && <span className="aiBadge">⭐ {aiScores[d.id]}%</span>}<div className="meta">{d.area}, {d.distanceKm} km, dernier don il y a {d.daysSinceLastDonation} j</div>
                         <div className="why">Pourquoi lui: {d.why.join(" · ")}</div></div></div></td>
                       <td className="hideS">{d.wave}</td>
                       <td><span className={`pill ${rc}`}>{rl}</span></td>
@@ -691,17 +848,20 @@ function NewAppeal({ act, busy, done }) {
   const [parsed, setParsed] = useState(null);
   const [form, setForm] = useState({ bloodType: "O-", unitsNeeded: 2, hospital: "", service: "", urgency: "urgent", deadlineHours: 12, source: "WhatsApp transféré" });
   const [parseError, setParseError] = useState("");
-  const parse = async () => {
+  const parse = async (textOverride) => {
+    const src = typeof textOverride === "string" ? textOverride : raw;
+    if (!src.trim()) return;
     setParseError("");
     let p;
     try {
-      const r = await fetch("/api/parse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: raw }) });
+      const r = await fetch("/api/parse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: src }) });
       p = await r.json();
       if (!r.ok) { setParseError(p.error || "Structuration refusée"); return; }
     } catch { setParseError("Connexion perdue, structuration non envoyée."); return; }
     setParsed(p);
     setForm((f) => ({ ...f, bloodType: p.bloodType || f.bloodType, unitsNeeded: p.unitsNeeded || f.unitsNeeded, hospital: p.hospital || f.hospital }));
   };
+  const useSample = (text) => { setRaw(text); parse(text); };
   const submit = async (e) => {
     e.preventDefault();
     const j = await act({ action: "createAppeal", input: { ...form, rawText: raw } });
@@ -712,10 +872,15 @@ function NewAppeal({ act, busy, done }) {
       <div className="topbar"><div><h1>Nouvel appel</h1><p className="lede">Collez le message reçu. 9atra le structure et signale les risques, un humain vérifie avant toute alerte.</p></div></div>
       <div className="grid2">
         <form onSubmit={submit}>
+          <div className="sampleChips" aria-label="Exemples rapides">
+            <span>Exemples rapides :</span>
+            <button type="button" className="sampleChip" onClick={() => useSample("Urgent svp, on cherche 2 poches de sang O- au CHU Ibn Rochd réanimation aujourd'hui, partagez svp")}>O- · CHU Ibn Rochd</button>
+            <button type="button" className="sampleChip" onClick={() => useSample("Besoin urgent de 3 unités A+ à l'Hôpital Cheikh Khalifa Casablanca pour chirurgie")}>A+ · Cheikh Khalifa</button>
+          </div>
           <div className="field"><label htmlFor="raw">Message reçu (WhatsApp, SMS, appel noté)</label>
             <textarea id="raw" maxLength={2000} value={raw} onChange={(e) => setRaw(e.target.value)} placeholder="Urgent svp, on cherche du sang O- au CHU Ibn Rochd, 2 poches aujourd'hui, partagez…" /></div>
           <div className="actions" style={{ marginTop: 0, marginBottom: 20 }}>
-            <button type="button" className="btn ghost small" onClick={parse} disabled={!raw.trim()}>Structurer le message</button>
+            <button type="button" className="btn ghost small" onClick={() => parse()} disabled={!raw.trim()}>Structurer le message</button>
             {parsed && <span className="meta">Groupe {parsed.bloodType || "?"}, {parsed.unitsNeeded || "?"} unités, {parsed.hospital || "hôpital ?"}</span>}
           </div>
           {parseError && <div className="error" role="alert">{parseError}</div>}
@@ -802,6 +967,139 @@ function Donors({ data, act, busy }) {
           </div>
           <button className="btn" disabled={busy}>Inscrire au registre</button>
         </form>
+      </div>
+    </>
+  );
+}
+
+function RewardsView({ data, aiData, lang, role, user, act, busy, onAuthOpen }) {
+  const board = data.scoreboard || [];
+  const rewards = data.rewards || [];
+  const redemptions = data.redemptions || [];
+  const defaultDonor = (user?.role === "donor"
+    ? board.find((d) => d.name === user.name || d.bloodType === user.bloodType)
+    : board[0]) || board[0];
+  const [selectedDonorId, setSelectedDonorId] = useState(defaultDonor?.id || "");
+  const activeDonor = board.find((d) => d.id === selectedDonorId) || defaultDonor;
+  const forecast = activeDonor && (aiData?.forecasts || []).find((f) => f.bloodType === activeDonor.bloodType);
+  const bonusMult = forecast?.risk === "critique" ? 1.5 : forecast?.risk === "élevé" ? 1.25 : 1;
+  const affordable = activeDonor ? rewards.filter((r) => activeDonor.availablePoints >= r.cost) : [];
+  const aiPick = activeDonor && (
+    (activeDonor.distanceKm >= 4 && affordable.find((r) => r.id === "r2"))
+    || affordable[affordable.length - 1]
+    || rewards[0]
+  );
+
+  return (
+    <>
+      <div className="topbar">
+        <div>
+          <h1>🏆 Classement &amp; Récompenses</h1>
+          <p className="lede">Chaque don vérifié rapporte 100 points. Échangez vos points contre des bilans gratuits, bons de transport ou scanners médicaux chez nos partenaires.</p>
+        </div>
+      </div>
+
+      <div className="grid2">
+        <div className="panel">
+          <h2>Classement des donneurs</h2>
+          <p className="sub">Points calculés selon les dons effectués et la réactivité.</p>
+          <table>
+            <thead>
+              <tr><th>Rang</th><th>Donneur</th><th>Dons</th><th className="num">Points</th></tr>
+            </thead>
+            <tbody>
+              {board.map((d, idx) => (
+                <tr key={d.id}>
+                  <td><span className={`rankBadge${idx < 3 ? ` top${idx + 1}` : ""}`}>{idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `#${idx + 1}`}</span></td>
+                  <td>
+                    <div className="who">
+                      <span className="avatar">{initials(d.name)}</span>
+                      <div>
+                        <b>{d.name}</b> <span className="pill red">{d.bloodType}</span>
+                        <div className="meta">{d.area} · {d.availablePoints} pts dispo</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td>{d.donations}</td>
+                  <td className="num"><b>{d.earnedPoints} pts</b></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="belowSide">
+          <div className="panel">
+            <h2>Avantages &amp; Bons gratuits</h2>
+            {activeDonor && (
+              <div className="field" style={{ marginTop: 10 }}>
+                <label htmlFor="rwdDonor">Donneur sélectionné ({activeDonor.availablePoints} pts disponibles)</label>
+                {role === "coordinator" ? (
+                  <select id="rwdDonor" value={activeDonor.id} onChange={(e) => setSelectedDonorId(e.target.value)}>
+                    {board.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.bloodType}) — {d.availablePoints} pts</option>)}
+                  </select>
+                ) : (
+                  <p className="sub" style={{ marginBottom: 6 }}><b>{activeDonor.name}</b> · {activeDonor.availablePoints} points disponibles</p>
+                )}
+              </div>
+            )}
+            {activeDonor && aiPick && (
+              <div className="flags" style={{ marginBottom: 13 }}>
+                <b>⭐ Recommandé pour {activeDonor.name} : {lang === "ar" ? aiPick.titleAr : aiPick.title}</b>
+                <span style={{ fontSize: 13 }}>
+                  {bonusMult > 1 ? `⚡ Bonus IA x${bonusMult} actif (${activeDonor.bloodType} en pénurie ${forecast.risk}). ` : ""}
+                  {activeDonor.availablePoints >= aiPick.cost
+                    ? (activeDonor.distanceKm >= 4 && aiPick.id === "r2"
+                      ? `À ${activeDonor.distanceKm} km du centre, ce bon couvre votre trajet.`
+                      : "Meilleur avantage santé débloqué avec vos points actuels.")
+                    : `Plus que ${aiPick.cost - activeDonor.availablePoints} pts pour le débloquer.`}
+                </span>
+              </div>
+            )}
+            <div className="rewardsList">
+              {rewards.map((r) => {
+                const canAfford = activeDonor && activeDonor.availablePoints >= r.cost;
+                return (
+                  <div className="rewardCard" key={r.id}>
+                    <div>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                        <b>{lang === "ar" ? r.titleAr : r.title}</b>
+                        <span className="pill green">{r.badge}</span>
+                        {aiPick?.id === r.id && <span className="aiBadge">⭐ Recommandé</span>}
+                      </div>
+                      <small className="meta">{r.partner}</small>
+                    </div>
+                    <div className="rewardRight">
+                      <b>{r.cost} pts</b>
+                      {role === "coordinator" || role === "donor" ? (
+                        <button className="btn red small" disabled={busy || !canAfford}
+                          onClick={() => act({ action: "redeem", donorId: activeDonor.id, rewardId: r.id })}>
+                          {canAfford ? "Échanger" : "Pas assez"}
+                        </button>
+                      ) : (
+                        <button className="btn ghost small" onClick={onAuthOpen}>Connexion</button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {redemptions.length > 0 && (
+            <div className="panel">
+              <h2>Bons générés récemment</h2>
+              <ul className="exclusions" style={{ borderTop: 0, marginTop: 8, paddingTop: 0 }}>
+                {redemptions.slice(0, 6).map((v) => (
+                  <li key={v.id}>
+                    <b>{v.rewardTitle}</b> — {v.donorName} ({v.bloodType})
+                    <div className="meta">Bon <span className="code">{v.code}</span> · -{v.cost} pts · {ago(v.at)}</div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
       </div>
     </>
   );
